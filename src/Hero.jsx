@@ -194,7 +194,7 @@ function Title({ wrapRef, off }) {
 export default function Hero({ videoSrc, tagline, logo, words = [], paused = false, onTeaser, wave }) {
     const secRef = useRef(null), gridRef = useRef(null), tilt = useRef(null), vref = useRef(null), bar = useRef(null), time = useRef(null);
     const titleWrap = useRef(null), frameWrap = useRef(null), userPaused = useRef(false);
-    const [playing, setPlaying] = useState(true), [muted, setMuted] = useState(true), [fail, setFail] = useState(false), [inView, setInView] = useState(true);
+    const [playing, setPlaying] = useState(true), [muted, setMuted] = useState(false), [fail, setFail] = useState(false), [inView, setInView] = useState(true);
     const isLg = useMedia("(min-width:1024px)");
     const off = !inView || paused;
 
@@ -208,9 +208,45 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
         io.observe(secRef.current);
         return () => io.disconnect();
     }, []);
+    /* Video playback and full volume audio — strictly plays ONLY when NOT paused (after preloader) */
     useEffect(() => {
         const v = vref.current; if (!v) return;
-        if (paused) v.pause(); else if (!userPaused.current) v.play().catch(() => { });
+        if (paused) {
+            v.pause();
+            v.currentTime = 0;
+            return;
+        }
+
+        if (userPaused.current) return;
+
+        v.muted = false;
+        v.volume = 1;
+        const p = v.play();
+        if (p !== undefined) {
+            p.then(() => {
+                setMuted(false);
+                setPlaying(true);
+            }).catch(() => {
+                // If browser autoplay policy requires user interaction, start playing muted
+                v.muted = true;
+                setMuted(true);
+                v.play().catch(() => {});
+
+                // Unmute to full volume on first interaction anywhere
+                const unlock = () => {
+                    v.muted = false;
+                    v.volume = 1;
+                    setMuted(false);
+                    v.play().catch(() => {});
+                    window.removeEventListener("pointerdown", unlock);
+                    window.removeEventListener("keydown", unlock);
+                    window.removeEventListener("touchstart", unlock);
+                };
+                window.addEventListener("pointerdown", unlock, { passive: true });
+                window.addEventListener("keydown", unlock, { passive: true });
+                window.addEventListener("touchstart", unlock, { passive: true });
+            });
+        }
     }, [paused]);
 
     /* scroll depth: moves two elements directly (no style recalculation for the whole hero) */
@@ -298,8 +334,8 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                                 <span className="hz-orbit" aria-hidden="true" />
                                 <div className="hz-on relative overflow-hidden rounded-[calc(1.75rem-1.5px)] bg-[#06070B] [contain:paint]" style={{ aspectRatio: VIDEO_RATIO }}>
                                     {!fail ? (
-                                        <video ref={vref} src={videoSrc} autoPlay loop muted playsInline preload="auto" disablePictureInPicture onClick={toggle} onError={() => setFail(true)}
-                                            onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={onTime} className="h-full w-full cursor-pointer object-contain [transform:translateZ(0)]" />
+                                        <video ref={vref} src={videoSrc} loop playsInline preload="auto" disablePictureInPicture onClick={toggle} onError={() => setFail(true)}
+                                            onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onVolumeChange={() => setMuted(vref.current?.muted ?? false)} onTimeUpdate={onTime} className="h-full w-full cursor-pointer object-contain [transform:translateZ(0)]" />
                                     ) : (
                                         <div className="grid h-full place-items-center text-sm text-zinc-400"><span className="flex items-center gap-2"><Play size={18} /> Teaser video not found</span></div>
                                     )}
@@ -319,7 +355,6 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                                                 <div className="flex gap-2">
                                                     <button onClick={toggle} aria-label={playing ? "Pause video" : "Play video"} className="grid h-9 w-9 place-items-center rounded-full border border-white/25 bg-black/60 transition hover:bg-white/15">{playing ? <Pause size={14} /> : <Play size={14} />}</button>
                                                     <button onClick={mute} aria-label={muted ? "Unmute" : "Mute"} className="relative grid h-9 w-9 place-items-center rounded-full border border-white/25 bg-black/60 transition hover:bg-white/15">
-                                                        {muted && <span className="absolute inset-0 animate-ping rounded-full border border-[#C4A3FF]/70" aria-hidden="true" />}
                                                         {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
                                                     </button>
                                                 </div>

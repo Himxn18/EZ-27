@@ -3,6 +3,8 @@ import * as THREE from "three";
 import Hero from "./Hero";
 import ThemeToggle from "./ThemeToggle";
 import FooterStage from "./Footerstage";
+import Preloader from "./Preloader";
+
 import {
   Play, Pause, Volume2, VolumeX, X, ArrowUpRight, Trophy, Users, Building2,
   CalendarDays, Mail, MessageCircle, MapPin, Menu, Cpu, Gamepad2, Clock, Ticket,
@@ -673,6 +675,7 @@ export default function App() {
   const [playing, setPlaying] = useState(true);
   const [vFail, setVFail] = useState(false);
   const [teaser, setTeaser] = useState(false);
+  const [preloaded, setPreloaded] = useState(false);
   const toggleMute = () => {
     const v = bgRef.current; if (!v) return;
     const next = !v.muted;
@@ -706,47 +709,47 @@ export default function App() {
     link.href = "https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap";
     const style = document.createElement("style");
     style.textContent = `html{scroll-behavior:smooth;scroll-padding-top:96px}body{margin:0;background:#07080A}
-      .ez-grad{background:linear-gradient(100deg,#fff 0%,#9BB4FF 25%,#C4A3FF 50%,#F2A6D0 75%,#fff 100%);background-size:260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:ezflow 9s ease-in-out infinite alternate}
-      @keyframes ezflow{to{background-position:100% 0}}
-      .bulb{width:8px;height:8px;border-radius:9999px;background:var(--c);opacity:.3;cursor:pointer;transition:transform .2s,opacity .2s;animation:bulb 2.6s ease-in-out infinite}
-      @media (min-width:640px){.bulb{width:10px;height:10px}}
-      .bulb:hover{transform:scale(1.8);opacity:1;box-shadow:0 0 12px 3px var(--c)}
-      .lit .bulb{animation:none;opacity:1;box-shadow:0 0 10px 2px var(--c)}
-      .lit h2{filter:drop-shadow(0 0 16px rgba(196,163,255,.45))}
-      @keyframes bulb{0%,100%{opacity:.3;box-shadow:none}50%{opacity:1;box-shadow:0 0 10px 2px var(--c)}}
-      .stub-notch{-webkit-mask:radial-gradient(circle 18px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 18px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 18px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 18px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat}
-      .beam{transform-origin:top center;animation:sway 7s ease-in-out infinite alternate}@keyframes sway{from{transform:rotate(-16deg)}to{transform:rotate(16deg)}}
-      .eq{width:4px;height:60%;border-radius:2px;background:linear-gradient(#9BB4FF,#F2A6D0);animation:eq 1.1s ease-in-out infinite}@keyframes eq{0%,100%{height:20%}50%{height:100%}}
-      .marq{animation:marq 30s linear infinite}@keyframes marq{to{transform:translateX(-50%)}}
-      .float{animation:floaty var(--dur,7s) ease-in-out var(--del,0s) infinite alternate}@keyframes floaty{from{transform:translateY(-8px) rotate(-4deg)}to{transform:translateY(10px) rotate(4deg)}}
-      .rise{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}@keyframes rise{from{opacity:0;transform:translateY(24px)}}
-      .rv{opacity:0;transform:translateY(28px);transition:opacity .8s cubic-bezier(.2,.7,.2,1) var(--d,0s),transform .8s cubic-bezier(.2,.7,.2,1) var(--d,0s)}.rv.in{opacity:1;transform:none}
-      .travel{left:0;animation:travel 4.5s ease-in-out infinite alternate}@keyframes travel{to{left:calc(100% - 10px)}}
-      .flowbg{background-size:300% 300%;animation:flowbg 14s ease infinite}@keyframes flowbg{50%{background-position:100% 50%}}
-      .pop{animation:pop .35s cubic-bezier(.2,.7,.2,1) both}@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.98)}}
-      .reveal{animation:rv .5s ease both}@keyframes rv{from{opacity:0;transform:translateY(10px)}}
-      .ft-rail{background:linear-gradient(90deg,transparent,#9BB4FF 20%,#C4A3FF 50%,#F2A6D0 80%,transparent);box-shadow:0 0 18px 1px rgba(196,163,255,.55)}
-      .ft-spark{position:absolute;top:-3px;left:0;width:140px;height:7px;border-radius:9999px;background:radial-gradient(closest-side,#fff,rgba(196,163,255,.6) 50%,transparent);animation:ftspark 7s ease-in-out infinite alternate}
-      @keyframes ftspark{to{left:calc(100% - 140px)}}
-      .ft-twk{opacity:.1;animation:fttwk 3.6s ease-in-out var(--d,0s) infinite}
-      @keyframes fttwk{0%,100%{opacity:.08;transform:scale(.8)}50%{opacity:.9;transform:scale(1.4)}}
-      .ft-link{position:relative}
-      .ft-link::before{content:"";width:0;height:1px;background:linear-gradient(90deg,#9BB4FF,#F2A6D0);transition:width .3s ease}
-      .ft-link:hover::before{width:14px}
-      .ft-wm{opacity:.95}
-      ::selection{background:#C4A3FF55;color:#fff}
-      html{scrollbar-width:thin;scrollbar-color:#6a5fb5 #07080A}
-      ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-track{background:#07080A}
-      ::-webkit-scrollbar-thumb{background:linear-gradient(#9BB4FF,#C4A3FF,#F2A6D0);border-radius:9999px;border:2px solid #07080A}
-      .ez-static{background:linear-gradient(100deg,#fff,#9BB4FF 35%,#C4A3FF 65%,#F2A6D0);-webkit-background-clip:text;background-clip:text;color:transparent}
-      .beam,.ft-spark,.float,.marq{will-change:transform}
-      .cv{content-visibility:auto;contain-intrinsic-size:auto 900px}
-      [data-off="1"] *{animation-play-state:paused!important}
-      .tilt{transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .35s cubic-bezier(.2,.7,.2,1);will-change:transform}
-      .podium{display:grid;gap:.75rem}
-      @media (min-width:640px){.podium{grid-template-columns:repeat(var(--n),minmax(0,1fr));align-items:end}}
-      .rise-i{animation:rv .5s ease both;animation-delay:calc(var(--i,0)*70ms)}
-      @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.ez-grad,.bulb,.reveal,.beam,.eq,.marq,.float,.rise,.rise-i,.travel,.flowbg,.pop,.ft-spark,.ft-twk{animation:none}.rv{opacity:1;transform:none;transition:none}.bulb{opacity:.8}.tilt{transform:none}}`;
+      .ez-grad{background:linear-gradient(100deg,#fff 0%,#9BB4FF 25%,#C4A3FF 50%,#F2A6D0 75%,#fff 100%);background-size:260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:ezflow 9s ease-in-out infinite alternate}
+      @keyframes ezflow{to{background-position:100% 0}}
+      .bulb{width:8px;height:8px;border-radius:9999px;background:var(--c);opacity:.3;cursor:pointer;transition:transform .2s,opacity .2s;animation:bulb 2.6s ease-in-out infinite}
+      @media (min-width:640px){.bulb{width:10px;height:10px}}
+      .bulb:hover{transform:scale(1.8);opacity:1;box-shadow:0 0 12px 3px var(--c)}
+      .lit .bulb{animation:none;opacity:1;box-shadow:0 0 10px 2px var(--c)}
+      .lit h2{filter:drop-shadow(0 0 16px rgba(196,163,255,.45))}
+      @keyframes bulb{0%,100%{opacity:.3;box-shadow:none}50%{opacity:1;box-shadow:0 0 10px 2px var(--c)}}
+      .stub-notch{-webkit-mask:radial-gradient(circle 18px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 18px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 18px at 0 50%,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 18px at 100% 50%,#0000 98%,#000) right/51% 100% no-repeat}
+      .beam{transform-origin:top center;animation:sway 7s ease-in-out infinite alternate}@keyframes sway{from{transform:rotate(-16deg)}to{transform:rotate(16deg)}}
+      .eq{width:4px;height:60%;border-radius:2px;background:linear-gradient(#9BB4FF,#F2A6D0);animation:eq 1.1s ease-in-out infinite}@keyframes eq{0%,100%{height:20%}50%{height:100%}}
+      .marq{animation:marq 30s linear infinite}@keyframes marq{to{transform:translateX(-50%)}}
+      .float{animation:floaty var(--dur,7s) ease-in-out var(--del,0s) infinite alternate}@keyframes floaty{from{transform:translateY(-8px) rotate(-4deg)}to{transform:translateY(10px) rotate(4deg)}}
+      .rise{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}@keyframes rise{from{opacity:0;transform:translateY(24px)}}
+      .rv{opacity:0;transform:translateY(28px);transition:opacity .8s cubic-bezier(.2,.7,.2,1) var(--d,0s),transform .8s cubic-bezier(.2,.7,.2,1) var(--d,0s)}.rv.in{opacity:1;transform:none}
+      .travel{left:0;animation:travel 4.5s ease-in-out infinite alternate}@keyframes travel{to{left:calc(100% - 10px)}}
+      .flowbg{background-size:300% 300%;animation:flowbg 14s ease infinite}@keyframes flowbg{50%{background-position:100% 50%}}
+      .pop{animation:pop .35s cubic-bezier(.2,.7,.2,1) both}@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.98)}}
+      .reveal{animation:rv .5s ease both}@keyframes rv{from{opacity:0;transform:translateY(10px)}}
+      .ft-rail{background:linear-gradient(90deg,transparent,#9BB4FF 20%,#C4A3FF 50%,#F2A6D0 80%,transparent);box-shadow:0 0 18px 1px rgba(196,163,255,.55)}
+      .ft-spark{position:absolute;top:-3px;left:0;width:140px;height:7px;border-radius:9999px;background:radial-gradient(closest-side,#fff,rgba(196,163,255,.6) 50%,transparent);animation:ftspark 7s ease-in-out infinite alternate}
+      @keyframes ftspark{to{left:calc(100% - 140px)}}
+      .ft-twk{opacity:.1;animation:fttwk 3.6s ease-in-out var(--d,0s) infinite}
+      @keyframes fttwk{0%,100%{opacity:.08;transform:scale(.8)}50%{opacity:.9;transform:scale(1.4)}}
+      .ft-link{position:relative}
+      .ft-link::before{content:"";width:0;height:1px;background:linear-gradient(90deg,#9BB4FF,#F2A6D0);transition:width .3s ease}
+      .ft-link:hover::before{width:14px}
+      .ft-wm{opacity:.95}
+      ::selection{background:#C4A3FF55;color:#fff}
+      html{scrollbar-width:thin;scrollbar-color:#6a5fb5 #07080A}
+      ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-track{background:#07080A}
+      ::-webkit-scrollbar-thumb{background:linear-gradient(#9BB4FF,#C4A3FF,#F2A6D0);border-radius:9999px;border:2px solid #07080A}
+      .ez-static{background:linear-gradient(100deg,#fff,#9BB4FF 35%,#C4A3FF 65%,#F2A6D0);-webkit-background-clip:text;background-clip:text;color:transparent}
+      .beam,.ft-spark,.float,.marq{will-change:transform}
+      .cv{content-visibility:auto;contain-intrinsic-size:auto 900px}
+      [data-off="1"] *{animation-play-state:paused!important}
+      .tilt{transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .35s cubic-bezier(.2,.7,.2,1);will-change:transform}
+      .podium{display:grid;gap:.75rem}
+      @media (min-width:640px){.podium{grid-template-columns:repeat(var(--n),minmax(0,1fr));align-items:end}}
+      .rise-i{animation:rv .5s ease both;animation-delay:calc(var(--i,0)*70ms)}
+      @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.ez-grad,.bulb,.reveal,.beam,.eq,.marq,.float,.rise,.rise-i,.travel,.flowbg,.pop,.ft-spark,.ft-twk{animation:none}.rv{opacity:1;transform:none;transition:none}.bulb{opacity:.8}.tilt{transform:none}}`;
     document.head.append(link, style);
     return () => { link.remove(); style.remove(); };
   }, []);
@@ -754,7 +757,9 @@ export default function App() {
   const section = "mx-auto w-full max-w-6xl px-6 py-24";
 
   return (
-    <div className="min-h-screen text-zinc-300 antialiased"
+    <>
+      <Preloader onComplete={() => setPreloaded(true)} />
+      <div className="min-h-screen text-zinc-300 antialiased"
       style={{
         fontFamily: "'Poppins', sans-serif",
         background: "radial-gradient(900px 500px at 15% -5%, rgba(143,156,255,0.09), transparent 60%), radial-gradient(800px 500px at 100% 30%, rgba(242,166,208,0.05), transparent 60%), linear-gradient(#07080A, #0D0F14 60%, #07080A)"
@@ -802,7 +807,7 @@ export default function App() {
         tagline={CONFIG.tagline}
         logo={<Logo className="h-14 sm:h-16" fallback={false} />}
         words={CAT_LIST}
-        paused={teaser}
+        paused={!preloaded || teaser}
         onTeaser={() => setTeaser(true)}
         wave={!teaser && <ParticleWave />}
       />
@@ -977,5 +982,6 @@ export default function App() {
       {teaser && <TeaserModal onClose={() => setTeaser(false)} />}
       {openCat && <CategoryPanel cat={openCat} onCat={setOpenCat} onClose={() => setOpenCat(null)} />}
     </div>
+    </>
   );
 }
