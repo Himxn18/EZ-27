@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
+import { openDatabase } from './db.js';
 import {
   buildHallTicketPdfBuffer,
   dispatchOrganiserAlert,
@@ -44,9 +44,13 @@ const YOUPI_PAYMENT_METHOD = (env.YOUPI_PAYMENT_METHOD || 'MANUAL_UPI').trim();
 const WEBHOOK_TOLERANCE_MS = 2 * 60 * 60 * 1000;
 
 const file = env.DB_FILE || fileURLToPath(new URL('./data/ez.db', import.meta.url));
-if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
-const db = new DatabaseSync(file);
-db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+const db = openDatabase({
+  file,
+  syncUrl: env.EZ_TURSO_DATABASE_URL || env.TURSO_DATABASE_URL || '',
+  authToken: env.EZ_TURSO_AUTH_TOKEN || env.TURSO_AUTH_TOKEN || '',
+  forceLibsql: env.USE_LIBSQL === '1',
+});
+db.exec(`
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, name TEXT, fee INTEGER DEFAULT 0, group_fee INTEGER DEFAULT 0, per_member INTEGER DEFAULT 0, min_size INTEGER DEFAULT 1, max_size INTEGER DEFAULT 1, enabled INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS participants(id INTEGER PRIMARY KEY, name TEXT, email TEXT, mobile TEXT, college TEXT, course TEXT, state TEXT, city TEXT);
 CREATE TABLE IF NOT EXISTS registrations(id TEXT PRIMARY KEY, token TEXT, participant_id INTEGER REFERENCES participants, event_id INTEGER REFERENCES events, team TEXT, size INTEGER, members TEXT, amount INTEGER, status TEXT, created TEXT);
@@ -110,8 +114,17 @@ const FEST_EVENTS = [
   [29, 'Test Payment (₹1)', 1, 0, 0, 1, 1, 1],
   [30, 'RC24', 0, 0, 0, 1, 2, 1],
 ];
-for (const [eid, name] of FEST_EVENTS) {
-  run('INSERT OR IGNORE INTO events(id,name) VALUES(?,?)', eid, name);
+if (file === ':memory:' || one('SELECT COUNT(*) n FROM events')?.n < FEST_EVENTS.length) {
+  db.exec('BEGIN');
+  try {
+    for (const [eid, name] of FEST_EVENTS) {
+      run('INSERT OR IGNORE INTO events(id,name) VALUES(?,?)', eid, name);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
 }
 
 if (file !== ':memory:') {
@@ -780,3 +793,4 @@ export const server = http.createServer(async (req, res) => {
 });
 
 if (!env.NO_LISTEN) server.listen(env.PORT || 8787);
+export { db };
