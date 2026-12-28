@@ -546,12 +546,26 @@ const isAdmin = (t = '') => {
 const hits = new Map();
 setInterval(() => hits.clear(), 60000).unref();
 
+const primaryOrigin = new URL(env.SITE_URL).origin;
+const allowedOrigins = new Set([
+  primaryOrigin,
+  ...String(env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .map((v) => {
+      try { return new URL(v).origin; } catch { return v.replace(/\/+$/, ''); }
+    }),
+]);
+
 export const server = http.createServer(async (req, res) => {
   const send = (code, data) => {
     res.writeHead(code, { 'Content-Type': 'application/json' });
     res.end(data === undefined ? '' : JSON.stringify(data));
   };
-  res.setHeader('Access-Control-Allow-Origin', env.SITE_URL);
+  const reqOrigin = String(req.headers.origin || '').trim();
+  res.setHeader('Access-Control-Allow-Origin', allowedOrigins.has(reqOrigin) ? reqOrigin : primaryOrigin);
+  res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return send(204);
@@ -568,7 +582,8 @@ export const server = http.createServer(async (req, res) => {
       webhook(raw, req.headers);
       return send(200, { received: true });
     }
-    const key = req.socket.remoteAddress + reqPath;
+    const clientIp = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
+    const key = clientIp + reqPath;
     if (post) {
       hits.set(key, (hits.get(key) || 0) + 1);
       if (hits.get(key) > 30) fail(429, 'Too many attempts. Wait a minute.');

@@ -5,8 +5,13 @@ import nodemailer from 'nodemailer';
 import PDF from 'pdfkit';
 import QRCode from 'qrcode';
 
-const logoPath = fileURLToPath(new URL('../public/ez-logo.png', import.meta.url));
-const outboxDir = fileURLToPath(new URL('./data/outbox', import.meta.url));
+const bundledLogo = fileURLToPath(new URL('./ez-logo.png', import.meta.url));
+const publicLogo = fileURLToPath(new URL('../public/ez-logo.png', import.meta.url));
+const logoPath = fs.existsSync(bundledLogo) ? bundledLogo : publicLogo;
+const outboxDir =
+  process.env.DB_FILE && process.env.DB_FILE !== ':memory:'
+    ? path.join(path.dirname(process.env.DB_FILE), 'outbox')
+    : fileURLToPath(new URL('./data/outbox', import.meta.url));
 
 const esc = (v) =>
   String(v ?? '')
