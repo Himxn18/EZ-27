@@ -1,0 +1,1 @@
+{"name":"ez-server","private":true,"type":"module","engines":{"node":">=24.0.0"},"scripts":{"start":"node --env-file-if-exists=.env index.js","test":"node test.js"},"dependencies":{"nodemailer":"^11.4.1","pdfkit":"0.17.2","qrcode":"^1.5.4"}}
