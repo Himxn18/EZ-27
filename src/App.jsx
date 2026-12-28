@@ -655,7 +655,7 @@ function Footer({ onOpenCat }) {
           <p className="text-center md:text-left">© 2027 Esplendidez, Engineering Department, University of Science &amp; Technology Meghalaya</p>
           <p className="inline-flex flex-wrap items-center justify-center gap-x-1.5 rounded-full border border-white/10 bg-white/[0.03] px-4 py-1.5 text-zinc-400">
             Designed &amp; crafted with care by
-            <a href="https://himankashyap.vercel.app" target="_blank" rel="noreferrer" className="ez-static font-semibold underline decoration-white/20 underline-offset-4 transition hover:decoration-[#C4A3FF]">Himan Kashyap</a>
+            <span className="ez-static font-semibold text-zinc-200">EZ&apos;27 Team</span>
           </p>
           <div className="flex items-center gap-3">
             <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("ez-register", { detail: 29 }))} className="text-zinc-500 underline decoration-white/15 underline-offset-4 transition hover:text-amber-300">Test ₹1</button>
