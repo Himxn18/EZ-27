@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { detectLowEnd } from "./perf";
 
 /* Bespoke ESPLENDIDEZ '27 visual motifs — responsive for both mobile and desktop:
    ClassicalPillars, PhoenixCrystal, FestCrest, CrescentMoonCrest, CelestialClock,
@@ -72,13 +73,16 @@ const PETALS = [
 export function FloatingPetals({ className = "" }) {
   useMotifStyles();
   const ref = useRef(null);
+  const lite = detectLowEnd();
   useEffect(() => {
+    if (lite) return undefined;
     const el = ref.current;
-    if (!el) return;
+    if (!el) return undefined;
     const io = new IntersectionObserver(([e]) => { el.dataset.off = e.isIntersecting ? "0" : "1"; });
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [lite]);
+  if (lite) return null;
   return (
     <div ref={ref} aria-hidden="true" className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`}>
       {PETALS.map((p, i) => (
@@ -261,82 +265,69 @@ export function StarCompass({ className = "" }) {
   );
 }
 
-/* Frosted Translucent Cassette Tape Card */
+/* Sleek Frosted Glassmorphic Arena Deck Card — smooth, legible & mobile-safe */
 export function CassetteCard({ label, sub, count, c1 = "#9333EA", c2 = "#F2A6D0", icon: Icon, onClick, badge }) {
   useMotifStyles();
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group relative block w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C4A3FF]"
+      className="group relative block w-full min-w-0 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C4A3FF]"
     >
       <div
-        className="relative overflow-hidden rounded-2xl border p-3.5 shadow-[0_18px_40px_-16px_rgba(0,0,0,0.85)] transition-all duration-300 group-hover:-translate-y-1.5 group-hover:shadow-[0_24px_55px_-14px_var(--glow)]"
+        className="relative min-w-0 overflow-hidden rounded-2xl border bg-white/[0.035] p-4 shadow-[0_14px_38px_-16px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-xl transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-1 group-hover:bg-white/[0.06] group-hover:shadow-[0_22px_50px_-14px_var(--glow)]"
         style={{
-          "--glow": `${c1}88`,
-          borderColor: `${c1}77`,
-          background: `linear-gradient(145deg, ${c1}38, rgba(14,12,24,0.92) 55%, ${c2}2a)`,
+          "--glow": `${c1}66`,
+          borderColor: `${c1}55`,
         }}
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-60 transition-opacity duration-300 group-hover:opacity-95"
+          className="pointer-events-none absolute inset-0 opacity-65 transition-opacity duration-500 group-hover:opacity-100"
           style={{
-            background: `radial-gradient(120% 75% at 15% 0%, ${c2}26, transparent 58%), radial-gradient(80% 70% at 95% 100%, ${c1}26, transparent 60%)`,
+            background: `radial-gradient(110% 80% at 0% 0%, ${c1}24, transparent 58%), radial-gradient(90% 80% at 100% 100%, ${c2}1c, transparent 60%)`,
           }}
         />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-6 top-0 h-px opacity-75"
+          style={{ background: `linear-gradient(90deg, transparent, ${c1}, ${c2}, transparent)` }}
+        />
 
-        {["left-2 top-2", "right-2 top-2", "left-2 bottom-2", "right-2 bottom-2"].map((pos) => (
-          <span key={pos} aria-hidden="true" className={`absolute ${pos} grid h-2 w-2 place-items-center rounded-full border border-white/30 bg-white/10`}>
-            <span className="h-[1px] w-1 rotate-45 bg-white/50" />
-          </span>
-        ))}
-
-        <div className="relative rounded-xl border border-white/15 bg-black/35 px-3 pb-3 pt-2.5 backdrop-blur-sm">
-          <div className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.2em] text-zinc-300" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-            <span className="inline-flex items-center gap-1.5">
-              {Icon && <Icon size={12} style={{ color: c2 }} />}
-              <span>{badge || "SIDE A"}</span>
+        <div className="relative flex min-w-0 items-center justify-between gap-2">
+          <span className="inline-flex min-w-0 items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-zinc-300" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
+            <span
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/15 bg-white/[0.06]"
+              style={{ color: c1 }}
+            >
+              {Icon && <Icon size={14} />}
             </span>
-            {count !== undefined && (
-              <span className="rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[9.5px] text-white">
-                {count} events
-              </span>
-            )}
-          </div>
-
-          <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-white/15 bg-[#06060B]/90 px-4 py-2">
-            {[0, 1].map((reel) => (
-              <svg key={reel} width="30" height="30" viewBox="0 0 36 36" className="mf-reel shrink-0" aria-hidden="true">
-                <circle cx="18" cy="18" r="15" fill="rgba(255,255,255,0.04)" stroke={c1} strokeWidth="1.4" strokeOpacity="0.7" />
-                <circle cx="18" cy="18" r="8" fill="#0B0C14" stroke="#E4E4E7" strokeWidth="1.2" />
-                {[0, 60, 120, 180, 240, 300].map((a) => (
-                  <rect key={a} x="16.8" y="10.2" width="2.4" height="3.2" rx="0.6" fill="#E4E4E7" transform={`rotate(${a} 18 18)`} />
-                ))}
-                <circle cx="18" cy="18" r="3.2" fill={c2} />
-              </svg>
-            ))}
-
-            <div className="h-4 flex-1 overflow-hidden rounded-md border border-white/15 bg-[#0B0D16] px-2">
-              <div className="flex h-full items-center justify-center gap-1.5 opacity-80">
-                <span className="h-1 flex-1 rounded-full" style={{ background: `linear-gradient(90deg, ${c1}, ${c2})` }} />
-                <span className="h-1 w-2 rounded-full bg-white/50" />
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-2.5 flex items-baseline justify-between gap-2">
-            <h3 className="truncate text-lg font-bold tracking-wide text-white" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>
-              {label}
-            </h3>
-            {sub && <span className="shrink-0 text-[11px] font-medium text-zinc-300">{sub}</span>}
-          </div>
+            <span className="truncate">{badge || "ARENA"}</span>
+          </span>
+          {count !== undefined && (
+            <span className="shrink-0 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-medium text-zinc-200">
+              {count} events
+            </span>
+          )}
         </div>
 
-        <div className="mx-auto mt-2 flex w-3/5 items-center justify-between px-4 opacity-50" aria-hidden="true">
-          <span className="h-1.5 w-1.5 rounded-full bg-white/60" />
-          <span className="h-1 w-10 rounded-full bg-white/30" />
-          <span className="h-1.5 w-1.5 rounded-full bg-white/60" />
+        <div className="relative mt-4 min-w-0">
+          <h3 className="truncate text-lg font-bold tracking-tight text-white sm:text-xl">
+            {label}
+          </h3>
+          {sub && (
+            <p className="mt-1 truncate text-xs font-medium text-zinc-300">
+              {sub}
+            </p>
+          )}
+        </div>
+
+        <div className="relative mt-3.5 flex items-center gap-2" aria-hidden="true">
+          <span
+            className="h-1 flex-1 rounded-full opacity-75 transition-opacity duration-500 group-hover:opacity-100"
+            style={{ background: `linear-gradient(90deg, ${c1}, ${c2})` }}
+          />
+          <span className="text-[10px] font-medium text-zinc-400 transition-colors group-hover:text-white">Explore →</span>
         </div>
       </div>
     </button>

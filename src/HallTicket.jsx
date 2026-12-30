@@ -15,7 +15,11 @@ export function HallTicket({ r, token, onReceipt, onError }) {
     return () => { alive = false; };
   }, [r.id, token]); // eslint-disable-line
 
-  const passNo = r.receipt ? `EZ27-R${String(r.receipt).padStart(5, "0")}` : r.id;
+  const passNo = r.receipt
+    ? String(r.receipt).startsWith("EZ27-")
+      ? r.receipt
+      : `EZ27-R${String(r.receipt).padStart(5, "0")}`
+    : r.id;
   const membersList = r.members ? r.members.split(",").map((m) => m.trim()).filter(Boolean) : [];
   const verifiedIst = r.paid_at || r.verified_at
     ? new Date(r.paid_at || r.verified_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) + " IST"
@@ -73,7 +77,10 @@ export function HallTicket({ r, token, onReceipt, onError }) {
               <div className="space-y-4">
                 <div className="rounded-2xl border border-[#C4A3FF]/25 bg-white/[0.03] p-4">
                   <div className="text-[11px] uppercase tracking-wider text-[#9BB4FF]">Admit Pass For Event</div>
-                  <div className="mt-0.5 text-xl font-bold text-white">{r.event}</div>
+                  <div className="mt-0.5 text-xl font-bold text-white">
+                    {r.event_code ? <span className="mr-2 font-mono text-sm text-[#C4A3FF]">[{r.event_code}]</span> : null}
+                    {r.event}
+                  </div>
                   <div className="mt-1 flex flex-wrap gap-2 text-xs text-zinc-300">
                     <span className="rounded-full border border-white/15 bg-black/30 px-2.5 py-0.5 font-mono">{r.id}</span>
                     <span className="rounded-full border border-white/15 bg-black/30 px-2.5 py-0.5">

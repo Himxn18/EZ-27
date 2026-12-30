@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const serverDir = path.join(rootDir, 'server');
-const youpiDir = path.resolve(rootDir, '../YouPI-PG');
 
 const canConnect = (port, host) =>
   new Promise((resolve) => {
@@ -35,16 +34,19 @@ const launch = (cmd, args, cwd, label) => {
   return child;
 };
 
-if (fs.existsSync(path.join(youpiDir, 'scripts/dev.js')) && !(await isPortInUse(6100))) {
-  console.log('[dev] Starting YouPI-PG payment gateway...');
-  launch('node', ['scripts/dev.js'], youpiDir, 'YouPI-PG');
-} else {
-  console.log('[dev] YouPI-PG already running on :6100');
+async function waitForPort(port, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if ((await canConnect(port, '127.0.0.1')) || (await canConnect(port, '::1'))) return true;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return false;
 }
 
 if (fs.existsSync(path.join(serverDir, 'index.js')) && !(await isPortInUse(8787))) {
   console.log('[dev] Starting registration server on :8787...');
   launch('node', ['--env-file=.env', 'index.js'], serverDir, 'ez-server');
+  await waitForPort(8787, 10000);
 } else {
   console.log('[dev] Registration server already running on :8787');
 }

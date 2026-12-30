@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FestCrest, FloatingPetals } from "./Motifs";
+import { detectLowEnd } from "./perf";
 
-const MIN_MS = 1900;
-const MAX_MS = 4800;
+const MIN_MS = detectLowEnd() ? 550 : 950;
+const MAX_MS = detectLowEnd() ? 1600 : 2400;
+const OPEN_MS = detectLowEnd() ? 480 : 650;
 const ONCE_PER_SESSION = false;
 const KEY = "ez-preloaded";
 
@@ -85,6 +87,10 @@ export default function Preloader({ onComplete }) {
   const trailRef = useRef(null);
   const mascotRef = useRef(null);
   const pctRef = useRef(null);
+  const onCompleteRef = useRef(onComplete);
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
   const [canSkip, setCanSkip] = useState(false);
 
   const [phase, setPhase] = useState(() => {
@@ -121,23 +127,16 @@ export default function Preloader({ onComplete }) {
 
     const t0 = performance.now();
     let raf;
-    let fontsReady = false;
     let windowLoaded = document.readyState === "complete";
     let videoReady = false;
+    let videoEl = null;
     let skipped = false;
     let displayed = 0;
-    let videoEl = null;
-
-    if (document.fonts?.ready) {
-      document.fonts.ready.then(() => { fontsReady = true; });
-    } else {
-      fontsReady = true;
-    }
 
     const onLoad = () => { windowLoaded = true; };
     if (!windowLoaded) window.addEventListener("load", onLoad);
 
-    const skipTimer = setTimeout(() => setCanSkip(true), 600);
+    const skipTimer = setTimeout(() => setCanSkip(true), 300);
     const skip = () => { skipped = true; };
     window.addEventListener("pointerdown", skip, { passive: true });
     window.addEventListener("keydown", skip, { passive: true });
@@ -148,16 +147,16 @@ export default function Preloader({ onComplete }) {
 
       if (!videoEl) videoEl = document.querySelector("video");
       if (!videoReady && videoEl) {
-        if (videoEl.readyState >= 3 || videoEl.error || elapsed > 3400) videoReady = true;
-      } else if (!videoEl && elapsed > 1100) {
+        if (videoEl.readyState >= 2 || videoEl.error || elapsed > 1600) videoReady = true;
+      } else if (!videoEl && elapsed > 800) {
         videoReady = true;
       }
 
-      const realProgress = (fontsReady ? 30 : 10) + (windowLoaded ? 35 : 10) + (videoReady ? 35 : 12);
+      const realProgress = (windowLoaded ? 55 : 20) + (videoReady ? 45 : 15);
       const timeProgress = Math.min(100, (elapsed / MIN_MS) * 100);
       const target = skipped || elapsed >= MAX_MS ? 100 : Math.min(realProgress, timeProgress);
 
-      displayed += (target - displayed) * (skipped ? 0.25 : 0.1) + 0.08;
+      displayed += (target - displayed) * (skipped ? 0.35 : 0.2) + 0.25;
       if (displayed > target) displayed = target;
       const pct = Math.min(100, Math.round(displayed));
 
@@ -184,18 +183,18 @@ export default function Preloader({ onComplete }) {
 
   useEffect(() => {
     if (phase === "ready") {
-      const t = setTimeout(() => setPhase("open"), 480);
+      const t = setTimeout(() => setPhase("open"), detectLowEnd() ? 100 : 180);
       return () => clearTimeout(t);
     }
     if (phase === "open") {
-      onComplete?.();
+      onCompleteRef.current?.();
       const t = setTimeout(() => {
-        try { if (ONCE_PER_SESSION) sessionStorage.setItem(KEY, "1"); } catch (_) {}
+        try { if (ONCE_PER_SESSION) sessionStorage.setItem(KEY, "1"); } catch {}
         setPhase("gone");
-      }, 1150);
+      }, OPEN_MS);
       return () => clearTimeout(t);
     }
-  }, [phase, onComplete]);
+  }, [phase]);
 
   if (phase === "gone") return null;
 
@@ -216,14 +215,14 @@ export default function Preloader({ onComplete }) {
         className="pl-curtain-drape pl-curtain-left"
         style={{
           transform: isOpen ? "translate3d(-103%, 0, 0)" : "translate3d(0, 0, 0)",
-          transition: isOpen ? "transform 1.15s cubic-bezier(0.76, 0, 0.18, 1)" : "none",
+          transition: isOpen ? `transform ${OPEN_MS}ms cubic-bezier(0.76, 0, 0.18, 1)` : "none",
         }}
       />
       <div
         className="pl-curtain-drape pl-curtain-right"
         style={{
           transform: isOpen ? "translate3d(103%, 0, 0)" : "translate3d(0, 0, 0)",
-          transition: isOpen ? "transform 1.15s cubic-bezier(0.76, 0, 0.18, 1)" : "none",
+          transition: isOpen ? `transform ${OPEN_MS}ms cubic-bezier(0.76, 0, 0.18, 1)` : "none",
         }}
       />
 

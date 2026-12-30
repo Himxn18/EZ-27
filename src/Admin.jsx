@@ -2,42 +2,81 @@ import { useEffect, useRef, useState } from "react";
 import { api, save, btn, btnGhost, input, box, font } from "./Register.jsx";
 
 const ADMIN_KEY = "ez_admin_token";
+
 const BADGE = {
+  CONFIRMED: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
   PAID: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
+  VERIFIED: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
+  PENDING_VERIFICATION: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+  SUBMITTED: "border-amber-400/30 bg-amber-400/10 text-amber-300",
   REVIEW: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+  PENDING_PAYMENT: "border-zinc-400/30 bg-white/5 text-zinc-200",
   PENDING: "border-zinc-400/30 bg-white/5 text-zinc-200",
+  REJECTED: "border-rose-400/30 bg-rose-400/10 text-rose-300",
   FAILED: "border-rose-400/30 bg-rose-400/10 text-rose-300",
   CANCELLED: "border-zinc-500/30 bg-zinc-500/10 text-zinc-300",
-  EXPIRED: "border-amber-400/30 bg-amber-400/10 text-amber-200",
   REFUNDED: "border-sky-400/30 bg-sky-400/10 text-sky-300",
+};
+
+const ROLE_LABEL = {
+  SUPER_ADMIN: "Super Admin",
+  PAYMENT_VERIFIER: "Payment Verifier",
+  REGISTRATION_MANAGER: "Reg Manager",
 };
 
 const fmtTime = (iso) =>
   iso ? new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) : "—";
 
-const receiptCode = (no) => (no ? `EZ27-R${String(no).padStart(5, "0")}` : "—");
-const rowStatus = (r) =>
-  r.status === "PAID" ? "PAID" : r.status === "REFUNDED" ? "REFUNDED" : r.payment_status || "PENDING";
+const receiptCode = (no) =>
+  !no ? "—" : String(no).startsWith("EZ27-") ? String(no) : `EZ27-R${String(no).padStart(5, "0")}`;
+
+const rowPayStatus = (r) =>
+  r.raw_payment_status ||
+  (r.payment_status === "REVIEW" ? "SUBMITTED" : r.payment_status === "PAID" ? "VERIFIED" : r.payment_status || "PENDING");
+
+function buildQuery(obj) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined && v !== null && String(v).trim() !== "") qs.set(k, String(v).trim());
+  }
+  const s = qs.toString();
+  return s ? `?${s}` : "";
+}
 
 export function Admin() {
   const [token, setToken] = useState(() => {
     try { return sessionStorage.getItem(ADMIN_KEY) || ""; } catch { return ""; }
   });
-  const [d, setD] = useState(null);
+  const [admin, setAdmin] = useState(null);
+  const [dashboard, setDashboard] = useState(null);
+  const [regPage, setRegPage] = useState({ items: [], total: 0, page: 1, limit: 25, total_pages: 1 });
+  const [events, setEvents] = useState([]);
+  const [adminsList, setAdminsList] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("payments");
+  const [tab, setTab] = useState("registrations");
   const [autoRefresh, setAutoRefresh] = useState(true);
-  const [find, setFind] = useState("");
-  const [ev, setEv] = useState("");
-  const [st, setSt] = useState("");
-  const [scope, setScope] = useState("all");
+
+  const [filters, setFilters] = useState({
+    search: "",
+    event_id: "",
+    payment_status: "",
+    scope: "all",
+    date_from: "",
+    date_to: "",
+    page: 1,
+    limit: 25,
+  });
   const [logFilter, setLogFilter] = useState("");
   const [detail, setDetail] = useState(null);
   const [modal, setModal] = useState(null); // { type: 'verify'|'reject'|'refund', row }
-  const seenReviewsRef = useRef(null);
-  const seenRegsRef = useRef(null);
+  const [showNewEvent, setShowNewEvent] = useState(false);
+  const [showNewAdmin, setShowNewAdmin] = useState(false);
+
+  const seenReviewIdsRef = useRef(null);
+  const totalRegsRef = useRef(null);
 
   const beepAlert = () => {
     try {
@@ -72,48 +111,70 @@ export function Admin() {
     } catch {}
   };
 
-  const load = async (t = token) => {
+  const clearSessionState = () => {
+    persistToken("");
+    setAdmin(null);
+    setDashboard(null);
+    setDetail(null);
+    setModal(null);
+  };
+
+  const hasPerm = (perm) => Boolean(admin?.permissions?.includes(perm));
+
+  const loadAll = async (t = token, activeFilters = filters) => {
     if (!t) return;
     try {
-      const data = await api("admin/data", { token: t });
-      const reviewRows = data.rows.filter((x) => rowStatus(x) === "REVIEW");
-      const curReviews = new Set(reviewRows.map((x) => `${x.id}:${x.utr || ""}`));
-      const curRegs = new Set(data.rows.map((x) => x.id));
+      const [meData, dashData, regsData, eventsData, logsData] = await Promise.all([
+        api("admin/me", { token: t }),
+        api("admin/dashboard", { token: t }),
+        api(`admin/registrations${buildQuery(activeFilters)}`, { token: t }),
+        api("admin/events", { token: t }),
+        api("admin/audit-logs?limit=250", { token: t }),
+      ]);
 
-      if (seenReviewsRef.current) {
-        const freshReviews = reviewRows.filter((x) => !seenReviewsRef.current.has(`${x.id}:${x.utr || ""}`));
-        const freshRegs = data.rows.filter((x) => !seenRegsRef.current.has(x.id));
+      const reviews = dashData.pending_verifications || [];
+      const curReviewSet = new Set(reviews.map((x) => `${x.id}:${x.utr || ""}`));
+      const curTotalRegs = dashData.stats?.total_registrations ?? 0;
+
+      if (seenReviewIdsRef.current) {
+        const freshReviews = reviews.filter((x) => !seenReviewIdsRef.current.has(`${x.id}:${x.utr || ""}`));
         if (freshReviews.length > 0) {
-          const r = freshReviews[0];
+          const item = freshReviews[0];
           beepAlert();
-          notifyDesktop("Payment UTR Ready to Verify", `${r.name} · ${r.event} · ₹${r.amount} (UTR: ${r.utr || "—"})`);
-          setNotice(`New UTR submitted by ${r.name} (${r.event}, ₹${r.amount}) — ready to verify.`);
-        } else if (freshRegs.length > 0) {
-          const r = freshRegs[0];
+          notifyDesktop("Payment UTR Ready to Verify", `${item.name} · ${item.event} · ₹${item.amount} (UTR: ${item.utr || "—"})`);
+          setNotice(`New UTR submitted by ${item.name} (${item.event}, ₹${item.amount}) — ready to verify.`);
+        } else if (totalRegsRef.current !== null && curTotalRegs > totalRegsRef.current) {
           beepAlert();
-          notifyDesktop("New Registration", `${r.name} registered for ${r.event} (₹${r.amount})`);
+          notifyDesktop("New Registration Received", `${curTotalRegs - totalRegsRef.current} new registration(s) recorded.`);
         }
       }
-      seenReviewsRef.current = curReviews;
-      seenRegsRef.current = curRegs;
+      seenReviewIdsRef.current = curReviewSet;
+      totalRegsRef.current = curTotalRegs;
 
-      setD(data);
+      setAdmin(meData);
+      setDashboard(dashData);
+      setRegPage(regsData);
+      setEvents(eventsData);
+      setAuditLogs(logsData);
+
+      if (meData.permissions?.includes("manage_admins")) {
+        const adms = await api("admin/admins", { token: t });
+        setAdminsList(adms);
+      }
+
       const reviewParam = new URLSearchParams(location.search).get("review");
       if (reviewParam) {
-        const target = data.rows.find((x) => x.id === reviewParam);
         history.replaceState(null, "", "/admin");
-        if (target && rowStatus(target) !== "PAID" && rowStatus(target) !== "REFUNDED") {
+        const target =
+          reviews.find((x) => x.registration_number === reviewParam || x.id === reviewParam) ||
+          regsData.items.find((x) => x.registration_number === reviewParam || x.id === reviewParam);
+        if (target && target.registration_status !== "CONFIRMED" && rowPayStatus(target) !== "REFUNDED") {
           setModal({ type: "verify", row: target });
         }
       }
-      if (detail) {
-        const refreshed = data.rows.find((x) => x.id === detail.id);
-        if (refreshed) setDetail(refreshed);
-      }
     } catch (x) {
-      if (/sign in/i.test(x.message)) {
-        persistToken("");
-        setD(null);
+      if (/sign in|expired|inactive/i.test(x.message)) {
+        clearSessionState();
       }
       throw x;
     }
@@ -133,69 +194,143 @@ export function Admin() {
   };
 
   useEffect(() => {
-    if (token && !d) load(token).catch(() => {});
+    if (token && !admin) {
+      const timer = setTimeout(() => {
+        loadAll(token, filters).catch((x) => setErr(x.message));
+      }, 0);
+      return () => clearTimeout(timer);
+    }
   }, []); // eslint-disable-line
 
   useEffect(() => {
-    if (!d || !autoRefresh || !token) return;
-    const t = setInterval(() => load(token).catch(() => {}), 5000);
+    if (!admin || !autoRefresh || !token) return;
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadAll(token, filters).catch(() => {});
+      }
+    }, 5000);
     return () => clearInterval(t);
-  }, [d, autoRefresh, token]); // eslint-disable-line
+  }, [admin, autoRefresh, token, filters]); // eslint-disable-line
+
+  const updateFilter = (patch) => {
+    const next = { ...filters, ...patch, page: patch.page ?? 1 };
+    setFilters(next);
+    if (token && admin) {
+      api(`admin/registrations${buildQuery(next)}`, { token })
+        .then(setRegPage)
+        .catch((x) => setErr(x.message));
+    }
+  };
+
+  const resetFilters = () => {
+    const cleanFilters = {
+      search: "",
+      event_id: "",
+      payment_status: "",
+      scope: "all",
+      date_from: "",
+      date_to: "",
+      page: 1,
+      limit: filters.limit,
+    };
+    setFilters(cleanFilters);
+    if (token && admin) {
+      api(`admin/registrations${buildQuery(cleanFilters)}`, { token })
+        .then(setRegPage)
+        .catch((x) => setErr(x.message));
+    }
+  };
 
   const login = (e) => {
     e.preventDefault();
+    const formData = Object.fromEntries(new FormData(e.target));
     act(async () => {
-      const r = await api("admin/login", { body: Object.fromEntries(new FormData(e.target)) });
+      const r = await api("admin/login", { body: formData });
       persistToken(r.token);
-      await load(r.token);
+      await loadAll(r.token, filters);
     });
   };
 
-  const openReceipt = (r, print = false) =>
+  const logout = () => {
+    act(async () => {
+      try {
+        await api("admin/logout", { token, body: {} });
+      } catch {
+        // Clear local token even if server session already expired
+      }
+      clearSessionState();
+    });
+  };
+
+  const openDetail = (row) =>
+    act(async () => {
+      const full = await api(`admin/registrations/${encodeURIComponent(row.registration_number || row.id)}`, { token });
+      setDetail(full);
+    });
+
+  const openTicket = (r, print = false) =>
     act(async () => {
       const w = print ? window.open() : null;
       try {
-        const b = await api(`reg/${r.id}/receipt`, { token, blob: true });
+        const b = await api(`admin/registrations/${encodeURIComponent(r.registration_number || r.id)}/ticket`, {
+          token,
+          blob: true,
+        });
         if (w) w.location = URL.createObjectURL(b);
-        else save(b, `${receiptCode(r.receipt)}-${r.id}.pdf`);
+        else save(b, `${receiptCode(r.hall_ticket_number || r.receipt)}-${r.id}.pdf`);
       } catch (x) {
         w?.close();
         throw x;
       }
     });
 
-  if (!d) {
+  const exportCsv = () =>
+    act(async () => {
+      const exportQs = buildQuery({
+        search: filters.search,
+        event_id: filters.event_id,
+        payment_status: filters.payment_status,
+        scope: filters.scope,
+        date_from: filters.date_from,
+        date_to: filters.date_to,
+      });
+      const blob = await api(`admin/registrations/export${exportQs}`, { token, blob: true });
+      save(blob, "esplendidez27-registrations.csv");
+    });
+
+  if (!admin || !dashboard) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#07080A] p-4 text-white" style={font}>
         <form onSubmit={login} className={`${box} grid w-full max-w-sm gap-3`}>
-          <h1 className="text-lg font-semibold">ESPLENDIDEZ '27 — Organiser Panel</h1>
-          <p className="text-xs text-zinc-400">Sign in to manage registrations, UPI payments, receipts, and event fees.</p>
-          <input name="user" required placeholder="Username" className={input} />
+          <h1 className="text-lg font-semibold">ESPLENDIDEZ &apos;27 — Organiser Panel</h1>
+          <p className="text-xs text-zinc-400">
+            Sign in with your organiser email or username to manage registrations, verify UPI UTRs, and issue Hall Tickets.
+          </p>
+          <input name="user" required placeholder="Email or Username" className={input} />
           <input name="password" type="password" required placeholder="Password" className={input} />
           <button className={btn} disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-          {err && <p className="text-sm text-rose-300">{err}</p>}
+          {err && <p role="alert" className="text-sm text-rose-300">{err}</p>}
           <a href="/" className="text-center text-xs text-zinc-400 underline">Back to festival site</a>
         </form>
       </main>
     );
   }
 
-  const liveRows = d.rows.filter((r) => !r.is_test);
-  const testRows = d.rows.filter((r) => r.is_test);
-  const cleanupCount = d.rows.filter((r) => !!r.is_test || ["FAILED", "CANCELLED", "EXPIRED"].includes(rowStatus(r))).length;
-  const paid = liveRows.filter((r) => rowStatus(r) === "PAID");
-  const sum = (a) => a.reduce((n, r) => n + r.amount, 0);
-  const countStatus = (s) => liveRows.filter((r) => rowStatus(r) === s).length;
-  const rows = d.rows.filter((r) => {
-    const q = find.trim().toLowerCase();
-    const hay = `${r.name} ${r.mobile} ${r.email} ${r.college} ${r.course} ${r.city} ${r.id} ${r.order_id || ""} ${r.gateway_id || ""} ${r.utr || ""} ${receiptCode(r.receipt)}`.toLowerCase();
-    const scopeOk = scope === "all" || (scope === "live" && !r.is_test) || (scope === "test" && !!r.is_test);
-    return scopeOk && (!q || hay.includes(q)) && (!ev || r.event_id === +ev) && (!st || rowStatus(r) === st);
-  });
+  const stats = dashboard.stats;
+  const pendingReviews = dashboard.pending_verifications || [];
+  const cleanupCount =
+    (stats.test_registrations || 0) + (stats.rejected_payments || 0);
 
-  const logs = d.logs.filter((l) => {
+  const eventStatsMap = new Map((dashboard.event_stats || []).map((es) => [es.event_id, es]));
+
+  const filteredLogs = auditLogs.filter((l) => {
     const q = logFilter.trim().toLowerCase();
-    return !q || `${l.reg_id || ""} ${l.action} ${l.detail}`.toLowerCase().includes(q);
+    return (
+      !q ||
+      `${l.reg_id || ""} ${l.admin_email || ""} ${l.action} ${JSON.stringify(l.new_value || {})}`
+        .toLowerCase()
+        .includes(q)
+    );
   });
 
   const submitModal = (e) => {
@@ -204,33 +339,40 @@ export function Admin() {
     const f = Object.fromEntries(new FormData(e.target));
     act(async () => {
       const { type, row } = modal;
+      const targetRef = row.order_id || row.payment?.payment_reference || row.registration_number;
       if (type === "verify") {
-        await api("admin/review", { token, body: { orderId: row.order_id, approve: true, utr: f.utr, amount: f.amount } });
-        setNotice(`Payment verified and receipt issued for ${row.id}.`);
+        await api(`admin/payments/${encodeURIComponent(targetRef)}/approve`, {
+          token,
+          body: { utr: f.utr, amount: Number(f.amount) },
+          headers: { "Idempotency-Key": `ui-approve-${targetRef}-${Date.now()}` },
+        });
+        setNotice(`Payment verified and Hall Ticket queued for ${row.registration_number || row.id}.`);
       } else if (type === "reject") {
-        await api("admin/review", { token, body: { orderId: row.order_id, approve: false, reason: f.reason } });
-        setNotice(`Payment rejected for ${row.id}.`);
+        await api(`admin/payments/${encodeURIComponent(targetRef)}/reject`, {
+          token,
+          body: { reason: f.reason },
+        });
+        setNotice(`Payment rejected for ${row.registration_number || row.id}. Participant can resubmit UTR.`);
       } else if (type === "refund") {
-        await api("admin/refund", { token, body: { orderId: row.order_id, reason: f.reason } });
-        setNotice(`Marked ${row.id} as refunded.`);
+        await api(`admin/payments/${encodeURIComponent(targetRef)}/refund`, {
+          token,
+          body: { reason: f.reason },
+        });
+        setNotice(`Marked ${row.registration_number || row.id} as refunded.`);
       }
       setModal(null);
-      await load();
+      await loadAll();
     });
   };
-
-  const syncAll = () =>
-    act(async () => {
-      const res = await api("admin/sync-all", { token, body: {} });
-      await load();
-      setNotice(`Synced ${res.synced} of ${res.checked} pending/review session(s) with YouPI-PG.`);
-    });
 
   const previewEmail = (r) =>
     act(async () => {
       const w = window.open();
       try {
-        const b = await api(`admin/email-preview/${r.id}`, { token, blob: true });
+        const b = await api(`admin/email-preview/${encodeURIComponent(r.registration_number || r.id)}`, {
+          token,
+          blob: true,
+        });
         if (w) w.location = URL.createObjectURL(b);
       } catch (x) {
         w?.close();
@@ -238,50 +380,44 @@ export function Admin() {
       }
     });
 
-  const syncRow = (r) =>
-    act(async () => {
-      await api("admin/sync", { token, body: { orderId: r.order_id } });
-      await load();
-      setNotice(`Synced ${r.order_id} with YouPI-PG.`);
-    });
-
   const resendEmail = (r, kind) =>
     act(async () => {
-      const res = await api("admin/resend-email", { token, body: { regId: r.id, kind } });
-      await load();
-      if (res.mode === "smtp" && res.ok) {
-        setNotice(`Sent ${kind === "hall_ticket" ? "Hall Ticket" : "Welcome"} email to ${r.email}.`);
-      } else if (res.mode === "preview") {
-        setNotice(`Saved local ${kind} email preview for ${r.email} (set SMTP_PASS in server/.env to send live Gmail).`);
+      const res = await api(
+        `admin/registrations/${encodeURIComponent(r.registration_number || r.id)}/resend-ticket`,
+        { token, body: { kind } },
+      );
+      await loadAll();
+      if (res.mode === "preview") {
+        setNotice(`Saved local ${kind} email preview for ${r.email} (set SMTP/Resend credentials for live dispatch).`);
       } else {
-        throw new Error(res.error || "Email dispatch failed.");
+        setNotice(`Email (${kind}) sent to ${r.email} via ${res.mode}.`);
       }
     });
 
   const deleteRow = (r) => {
-    const s = rowStatus(r);
-    const msg =
-      s === "PAID"
-        ? `Delete PAID registration ${r.id} (${r.name}, ₹${r.amount})? This permanently removes its payment and receipt record.`
-        : `Delete registration ${r.id} (${r.name}, ${r.event}, ${s})?`;
+    const regNo = r.registration_number || r.id;
+    const isPaid = r.registration_status === "CONFIRMED";
+    const msg = isPaid
+      ? `Delete CONFIRMED registration ${regNo} (${r.name}, ₹${r.amount})? This permanently removes payment & receipt records.`
+      : `Delete registration ${regNo} (${r.name}, ${r.event})?`;
     if (!window.confirm(msg)) return;
     act(async () => {
-      await api("admin/delete", { token, body: { regId: r.id } });
-      if (detail?.id === r.id) setDetail(null);
-      await load();
-      setNotice(`Deleted registration ${r.id}.`);
+      await api(`admin/registrations/${encodeURIComponent(regNo)}`, { method: "DELETE", token });
+      if (detail?.registration_number === regNo) setDetail(null);
+      await loadAll();
+      setNotice(`Deleted registration ${regNo}.`);
     });
   };
 
-  const cleanupRows = (count) => {
-    if (!window.confirm(`Delete ${count} failed, cancelled, expired, and test registration(s)? Paid and active pending live entries are kept.`)) {
+  const cleanupRows = () => {
+    if (!window.confirm("Delete test runs, rejected attempts, and cancelled registrations? Confirmed live registrations are kept.")) {
       return;
     }
     act(async () => {
       const res = await api("admin/cleanup", { token, body: {} });
       setDetail(null);
-      await load();
-      setNotice(`Removed ${res.deleted} unnecessary registration(s).`);
+      await loadAll();
+      setNotice(`Removed ${res.deleted} test / cancelled registration(s).`);
     });
   };
 
@@ -289,20 +425,82 @@ export function Admin() {
     e.preventDefault();
     const f = e.target;
     act(async () => {
-      await api("admin/event", {
+      await api(`admin/events/${f.dataset.id}`, {
+        method: "PATCH",
         token,
         body: {
-          id: f.dataset.id,
-          fee: f.fee.value,
-          group_fee: f.group_fee.value,
-          min_size: f.min.value,
-          max_size: f.max.value,
-          per_member: +f.per.checked,
-          enabled: +f.on.checked,
+          registration_fee: Number(f.fee.value),
+          group_fee: Number(f.group_fee.value),
+          min_team_size: Number(f.min.value),
+          maximum_team_size: Number(f.max.value),
+          per_member: f.per.checked,
+          registration_status: f.on.checked ? "OPEN" : "CLOSED",
         },
       });
-      await load();
+      await loadAll();
       setNotice(`Saved event settings for ${f.dataset.name}.`);
+    });
+  };
+
+  const createEvent = (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    act(async () => {
+      const created = await api("admin/events", {
+        token,
+        body: {
+          event_code: f.event_code,
+          event_name: f.event_name,
+          event_category: f.event_category,
+          event_description: f.event_description,
+          registration_fee: Number(f.registration_fee),
+          group_fee: Number(f.group_fee || 0),
+          min_team_size: Number(f.min_team_size || 1),
+          maximum_team_size: Number(f.maximum_team_size || 1),
+          per_member: f.per_member === "on",
+          registration_status: "OPEN",
+        },
+      });
+      e.target.reset();
+      setShowNewEvent(false);
+      await loadAll();
+      setNotice(`Created event [${created.event_code}] ${created.event_name}.`);
+    });
+  };
+
+  const createNewAdmin = (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    act(async () => {
+      const created = await api("admin/admins", { token, body: f });
+      e.target.reset();
+      setShowNewAdmin(false);
+      await loadAll();
+      setNotice(`Created ${created.role} account for ${created.email}.`);
+    });
+  };
+
+  const toggleAdminActive = (target) => {
+    act(async () => {
+      await api(`admin/admins/${target.id}`, {
+        method: "PATCH",
+        token,
+        body: { is_active: !target.is_active },
+      });
+      await loadAll();
+      setNotice(`${target.email} is now ${!target.is_active ? "active" : "deactivated"}.`);
+    });
+  };
+
+  const changeAdminRole = (target, newRole) => {
+    act(async () => {
+      await api(`admin/admins/${target.id}`, {
+        method: "PATCH",
+        token,
+        body: { role: newRole },
+      });
+      await loadAll();
+      setNotice(`Updated ${target.email} role to ${newRole}.`);
     });
   };
 
@@ -310,8 +508,13 @@ export function Admin() {
     <main className="min-h-screen space-y-5 bg-[#07080A] p-4 sm:p-6 text-sm text-zinc-200" style={font}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold text-white">ESPLENDIDEZ '27 — Admin & Payment Tracker</h1>
-          <p className="text-xs text-zinc-400">All registrations, participant profiles, UPI payments, timestamps & receipts in one place.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-semibold text-white">ESPLENDIDEZ &apos;27 — Organiser Dashboard</h1>
+            <span className="rounded-full border border-[#C4A3FF]/40 bg-[#C4A3FF]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#C4A3FF]">
+              {admin.name} · {ROLE_LABEL[admin.role] || admin.role}
+            </span>
+          </div>
+          <p className="text-xs text-zinc-400">PostgreSQL-backed registrations, UTR reconciliation queue, Hall Tickets, Event Codes &amp; Audit Logs.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-xs text-zinc-300">
@@ -323,27 +526,26 @@ export function Admin() {
               Enable Desktop Alerts
             </button>
           )}
-          <button className={btnGhost} disabled={busy} onClick={syncAll}>Sync Gateway</button>
-          <button className={btn} disabled={busy} onClick={() => act(() => load())}>Refresh</button>
-          <button className={btnGhost} onClick={() => act(async () => save(await api("admin/csv", { token, blob: true }), "registrations.csv"))}>
-            Export CSV
-          </button>
+          <button className={btn} disabled={busy} onClick={() => act(() => loadAll())}>Refresh</button>
+          {hasPerm("export_csv") && (
+            <button className={btnGhost} disabled={busy} onClick={exportCsv}>Export CSV</button>
+          )}
           <a href="/?test=1" target="_blank" rel="noreferrer" className={btnGhost}>Run ₹1 Test</a>
           <a href="/" className={btnGhost}>Site</a>
-          <button className={btnGhost} onClick={() => { persistToken(""); setD(null); }}>Sign out</button>
+          <button className={btnGhost} disabled={busy} onClick={logout}>Sign out</button>
         </div>
       </header>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
         {[
-          ["Live Regs", liveRows.length],
-          ["Confirmed (PAID)", paid.length],
-          ["Live Collected", `₹${sum(paid)}`],
-          ["Needs Review", countStatus("REVIEW")],
-          ["Pending Pay", countStatus("PENDING")],
-          ["Failed / Exp", countStatus("FAILED") + countStatus("EXPIRED") + countStatus("CANCELLED")],
-          ["Receipts Issued", liveRows.filter((r) => r.receipt).length],
-          ["Test Runs", testRows.length],
+          ["Live Regs", stats.total_live_registrations],
+          ["Confirmed", stats.confirmed_registrations],
+          ["Verified ₹", `₹${stats.total_verified_collection}`],
+          ["Expected ₹", `₹${stats.total_expected_collection}`],
+          ["Pending Verif.", stats.pending_verification],
+          ["Pending Pay", stats.pending_payments],
+          ["Hall Tickets", stats.hall_tickets_issued],
+          ["Test Runs", stats.test_registrations],
         ].map(([k, v]) => (
           <div key={k} className={box}>
             <div className="text-xs text-zinc-400">{k}</div>
@@ -355,29 +557,41 @@ export function Admin() {
       {err && <p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-400/10 px-4 py-2 text-rose-200">{err}</p>}
       {notice && <p role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-2 text-emerald-200">{notice}</p>}
 
-      {d.rows.some((r) => rowStatus(r) === "REVIEW") && (
+      {pendingReviews.length > 0 && (
         <div className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <b className="text-amber-300">
-              ⚠ {d.rows.filter((r) => rowStatus(r) === "REVIEW").length} Payment(s) Waiting for Bank Verification
+              ⚠ {pendingReviews.length} Payment(s) Submitted — Ready for Bank Reconciliation
             </b>
-            <span className="text-xs text-amber-200/80">Check the UTR in your Abhi Classes UPI app and click Verify Now</span>
+            <span className="text-xs text-amber-200/80">Match UTR &amp; exact fee against your bank/UPI app before approving</span>
           </div>
           <div className="space-y-1.5">
-            {d.rows.filter((r) => rowStatus(r) === "REVIEW").map((r) => (
+            {pendingReviews.map((r) => (
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/20 bg-black/30 px-3 py-2 text-xs">
                 <div>
-                  <b className="text-white">{r.name}</b> ({r.mobile}) · {r.event}
-                  {!!r.is_test && <span className="ml-2 rounded-full border border-amber-400/40 bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">TEST</span>}
+                  <b className="text-white">{r.name}</b> ({r.mobile}) ·{" "}
+                  {r.event_code && <span className="mr-1 font-mono text-[#C4A3FF]">[{r.event_code}]</span>}
+                  {r.event}
+                  {r.is_test && <span className="ml-2 rounded-full border border-amber-400/40 bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">TEST</span>}
                   {" · "}
                   <b className="text-emerald-300">₹{r.amount}</b> · UTR: <span className="font-mono text-amber-200">{r.utr || "—"}</span>
                 </div>
-                <button
-                  className="rounded-full bg-emerald-400 px-3 py-1 font-semibold text-[#07150f] hover:bg-emerald-300"
-                  onClick={() => setModal({ type: "verify", row: r })}
-                >
-                  Verify Now
-                </button>
+                {hasPerm("verify_payments") && (
+                  <div className="flex gap-2">
+                    <button
+                      className="rounded-full bg-emerald-400 px-3 py-1 font-semibold text-[#07150f] hover:bg-emerald-300"
+                      onClick={() => setModal({ type: "verify", row: r })}
+                    >
+                      Verify Now
+                    </button>
+                    <button
+                      className="rounded-full border border-rose-400/40 px-3 py-1 font-semibold text-rose-200 hover:bg-rose-400/15"
+                      onClick={() => setModal({ type: "reject", row: r })}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -386,125 +600,146 @@ export function Admin() {
 
       <nav className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
         {[
-          ["payments", `Registrations & Payments (${d.rows.length})`],
-          ["events", `Events & Revenue (${d.events.length})`],
-          ["logs", `Activity Logs (${d.logs.length})`],
+          ["registrations", `Registrations & Payments (${regPage.total})`],
+          ["events", `Events & Codes (${events.length})`],
+          ...(hasPerm("manage_admins") ? [["admins", `Admins & Roles (${adminsList.length})`]] : []),
+          ["logs", `Audit Logs (${auditLogs.length})`],
         ].map(([k, label]) => (
-          <button
-            key={k}
-            onClick={() => setTab(k)}
-            className={tab === k ? btn : btnGhost}
-          >
+          <button key={k} onClick={() => setTab(k)} className={tab === k ? btn : btnGhost}>
             {label}
           </button>
         ))}
       </nav>
 
-      {tab === "payments" && (
+      {tab === "registrations" && (
         <section className="space-y-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input
-              placeholder="Search name, mobile, email, college, Reg ID, UTR, Receipt #"
-              value={find}
-              onChange={(e) => setFind(e.target.value)}
-              className={`${input} max-w-md`}
+              placeholder="Search name, mobile, email, Reg No., UTR, Ticket #"
+              value={filters.search}
+              onChange={(e) => updateFilter({ search: e.target.value })}
+              className={`${input} max-w-xs`}
             />
-            <select value={ev} onChange={(e) => setEv(e.target.value)} className={`${input} max-w-52`}>
+            <select value={filters.event_id} onChange={(e) => updateFilter({ event_id: e.target.value })} className={`${input} max-w-52`}>
               <option value="">All events</option>
-              {d.events.map((e) => (
-                <option key={e.id} value={e.id}>{e.name}</option>
+              {events.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.event_code ? `[${e.event_code}] ` : ""}{e.name}
+                </option>
               ))}
             </select>
-            <select value={st} onChange={(e) => setSt(e.target.value)} className={`${input} max-w-44`}>
-              <option value="">All statuses</option>
-              {["PAID", "REVIEW", "PENDING", "FAILED", "CANCELLED", "EXPIRED", "REFUNDED"].map((s) => (
+            <select value={filters.payment_status} onChange={(e) => updateFilter({ payment_status: e.target.value })} className={`${input} max-w-40`}>
+              <option value="">All pay statuses</option>
+              {["PENDING", "SUBMITTED", "VERIFIED", "REJECTED", "REFUNDED"].map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
-            <select value={scope} onChange={(e) => setScope(e.target.value)} className={`${input} max-w-36`}>
-              <option value="all">All (Live + Test)</option>
+            <select value={filters.scope} onChange={(e) => updateFilter({ scope: e.target.value })} className={`${input} max-w-36`}>
+              <option value="all">Live + Test</option>
               <option value="live">Live Only</option>
               <option value="test">Test Only</option>
             </select>
-            {cleanupCount > 0 && (
+            <input
+              type="date"
+              aria-label="Date from"
+              value={filters.date_from}
+              onChange={(e) => updateFilter({ date_from: e.target.value })}
+              className={`${input} max-w-36`}
+            />
+            <input
+              type="date"
+              aria-label="Date to"
+              value={filters.date_to}
+              onChange={(e) => updateFilter({ date_to: e.target.value })}
+              className={`${input} max-w-36`}
+            />
+            <button type="button" onClick={resetFilters} className={btnGhost}>Reset</button>
+            {hasPerm("delete_registrations") && cleanupCount > 0 && (
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => cleanupRows(cleanupCount)}
+                onClick={cleanupRows}
                 className="rounded-full border border-rose-400/35 bg-rose-400/10 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-400/20"
               >
-                Delete Failed/Test ({cleanupCount})
+                Cleanup Test/Rejected
               </button>
             )}
-            <span className="self-center text-xs text-zinc-400">Showing {rows.length} of {d.rows.length}</span>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#0B0D13]">
             <table className="w-full text-left">
               <thead className="border-b border-white/10 text-xs text-zinc-400">
                 <tr>
-                  <th className="p-3">User Details</th>
-                  <th className="p-3">Registered Event & Team</th>
-                  <th className="p-3">Payment & Timestamps</th>
-                  <th className="p-3">Receipt</th>
+                  <th className="p-3">Participant</th>
+                  <th className="p-3">Event &amp; Team</th>
+                  <th className="p-3">Payment &amp; UTR</th>
+                  <th className="p-3">Hall Ticket</th>
                   <th className="p-3">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.length === 0 && (
+                {regPage.items.length === 0 && (
                   <tr>
                     <td colSpan={5} className="p-6 text-center text-zinc-400">No registrations match your filter.</td>
                   </tr>
                 )}
-                {rows.map((r) => {
-                  const s = rowStatus(r);
+                {regPage.items.map((r) => {
+                  const pState = rowPayStatus(r);
+                  const regState = r.registration_status || r.status;
                   return (
                     <tr key={r.id} className="border-t border-white/10 align-top hover:bg-white/[0.02]">
                       <td className="p-3">
                         <b className="text-white">{r.name}</b>
                         <div className="text-xs text-zinc-300">{r.mobile} · {r.email}</div>
-                        <div className="text-xs text-zinc-400">{r.college} ({r.course})</div>
-                        <div className="text-xs text-zinc-500">{r.city}, {r.state}</div>
+                        <div className="text-xs text-zinc-400">{r.college}{r.course ? ` (${r.course})` : ""}</div>
+                        <div className="text-xs text-zinc-500">{[r.city, r.state].filter(Boolean).join(", ")}</div>
                       </td>
                       <td className="p-3">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {r.event_code && (
+                            <span className="rounded border border-[#C4A3FF]/30 bg-[#C4A3FF]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#C4A3FF]">
+                              {r.event_code}
+                            </span>
+                          )}
                           <b className="text-white">{r.event}</b>
-                          {!!r.is_test && (
+                          {r.is_test && (
                             <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
                               TEST
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-zinc-400">Reg: {r.id}</div>
+                        <div className="mt-0.5 font-mono text-xs text-zinc-400">{r.registration_number || r.id}</div>
                         <div className="text-xs text-zinc-400">
                           {r.team ? `Team "${r.team}" (${r.size})` : `Individual (${r.size})`}
                           {r.members ? ` · ${r.members}` : ""}
                         </div>
-                        <div className="text-xs text-zinc-500">Registered: {fmtTime(r.created)}</div>
+                        <div className="text-xs text-zinc-500">Reg: {fmtTime(r.registered_at || r.created)}</div>
                       </td>
                       <td className="p-3">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <b className="text-white">₹{r.amount}</b>
-                          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${BADGE[s] || BADGE.PENDING}`}>{s}</span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${BADGE[regState] || BADGE.PENDING}`}>
+                            {regState}
+                          </span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${BADGE[pState] || BADGE.PENDING}`}>
+                            {pState}
+                          </span>
                         </div>
                         <div className="mt-1 text-xs text-zinc-300">
                           UTR: <span className="font-mono text-white">{r.utr || "—"}</span>
-                          {r.method ? ` · ${r.method}` : ""}
+                          {r.payment_app ? <span className="ml-1.5 text-[11px] text-[#C4A3FF]">({r.payment_app})</span> : null}
                         </div>
-                        <div className="text-xs text-zinc-400">Order: {r.order_id || "—"}</div>
-                        <div className="text-xs text-zinc-500">
-                          {r.paid_at ? `Paid: ${fmtTime(r.paid_at)}` : r.payment_created ? `Initiated: ${fmtTime(r.payment_created)}` : "Checkout not opened"}
-                        </div>
+                        <div className="font-mono text-[11px] text-zinc-400">{r.order_id || "—"}</div>
                         {r.failure_reason && <div className="text-xs text-rose-300">Note: {r.failure_reason}</div>}
                       </td>
                       <td className="p-3 whitespace-nowrap">
-                        {r.receipt ? (
+                        {r.hall_ticket_number || r.receipt ? (
                           <div className="space-y-1">
-                            <div className="font-mono text-xs text-emerald-300">{receiptCode(r.receipt)}</div>
-                            <div className="text-[11px] text-zinc-500">{fmtTime(r.receipt_created)}</div>
+                            <div className="font-mono text-xs text-emerald-300">{receiptCode(r.hall_ticket_number || r.receipt)}</div>
+                            <div className="text-[11px] text-zinc-500">{fmtTime(r.verified_at)}</div>
                             <div className="flex gap-2 text-xs">
-                              <button className="underline text-white" onClick={() => openReceipt(r, false)}>Download</button>
-                              <button className="underline text-zinc-300" onClick={() => openReceipt(r, true)}>Print</button>
+                              <button className="underline text-white" onClick={() => openTicket(r, false)}>PDF</button>
+                              <button className="underline text-zinc-300" onClick={() => openTicket(r, true)}>Print</button>
                             </div>
                           </div>
                         ) : (
@@ -512,19 +747,21 @@ export function Admin() {
                         )}
                       </td>
                       <td className="p-3 whitespace-nowrap space-x-2 text-xs">
-                        <button className="underline text-zinc-200" onClick={() => setDetail(r)}>Details</button>
-                        {s === "PAID" ? (
+                        <button className="underline text-zinc-200" onClick={() => openDetail(r)}>Details</button>
+                        {hasPerm("verify_payments") && r.registration_status === "CONFIRMED" && r.amount > 0 && (
                           <button className="text-amber-300 underline" onClick={() => setModal({ type: "refund", row: r })}>Refund</button>
-                        ) : (
-                          r.order_id && s !== "REFUNDED" && (
-                            <>
-                              <button className="underline" onClick={() => syncRow(r)}>Sync</button>
-                              <button className="text-emerald-300 underline" onClick={() => setModal({ type: "verify", row: r })}>Verify</button>
-                              <button className="text-rose-300 underline" onClick={() => setModal({ type: "reject", row: r })}>Reject</button>
-                            </>
-                          )
                         )}
-                        <button className="text-rose-300/80 underline hover:text-rose-200" onClick={() => deleteRow(r)}>Delete</button>
+                        {hasPerm("verify_payments") && r.registration_status !== "CONFIRMED" && r.registration_status !== "CANCELLED" && r.order_id && (
+                          <>
+                            <button className="text-emerald-300 underline" onClick={() => setModal({ type: "verify", row: r })}>Verify</button>
+                            {pState !== "REJECTED" && (
+                              <button className="text-rose-300 underline" onClick={() => setModal({ type: "reject", row: r })}>Reject</button>
+                            )}
+                          </>
+                        )}
+                        {hasPerm("delete_registrations") && (
+                          <button className="text-rose-300/80 underline hover:text-rose-200" onClick={() => deleteRow(r)}>Delete</button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -532,32 +769,98 @@ export function Admin() {
               </tbody>
             </table>
           </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-400">
+            <span>
+              Page <b className="text-white">{regPage.page}</b> of <b className="text-white">{regPage.total_pages}</b> ({regPage.total} total)
+            </span>
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Page size"
+                value={filters.limit}
+                onChange={(e) => updateFilter({ limit: Number(e.target.value), page: 1 })}
+                className="rounded-lg border border-white/15 bg-[#12141C] px-2 py-1 text-white"
+              >
+                {[25, 50, 100].map((n) => <option key={n} value={n}>{n} / page</option>)}
+              </select>
+              <button
+                type="button"
+                disabled={regPage.page <= 1}
+                onClick={() => updateFilter({ page: regPage.page - 1 })}
+                className={btnGhost}
+              >
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={regPage.page >= regPage.total_pages}
+                onClick={() => updateFilter({ page: regPage.page + 1 })}
+                className={btnGhost}
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </section>
       )}
 
       {tab === "events" && (
-        <section className="space-y-2">
-          <p className="text-xs text-zinc-400">Configure per-person fees, whole-team fees, or Solo/Single (`Fee ₹`) + Group/Double (`Group ₹`) tiers.</p>
-          <div className="space-y-1">
-            {d.events.map((e) => {
-              const evAll = d.rows.filter((r) => r.event_id === e.id);
-              const evPaid = paid.filter((r) => r.event_id === e.id);
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-zinc-400">Configure fees, group pricing, team limits, and open/closed status for every fest event.</p>
+            {hasPerm("manage_events") && (
+              <button type="button" className={btn} onClick={() => setShowNewEvent(!showNewEvent)}>
+                {showNewEvent ? "Cancel" : "+ Add New Event"}
+              </button>
+            )}
+          </div>
+
+          {showNewEvent && hasPerm("manage_events") && (
+            <form onSubmit={createEvent} className={`${box} grid gap-3 sm:grid-cols-3`}>
+              <input name="event_name" required placeholder="Event Name" className={input} />
+              <select name="event_category" className={input}>
+                {["Technical", "Sports", "Esports", "Cultural", "Literary", "General"].map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <input name="event_code" placeholder="Optional Code (auto e.g. TECH-06)" className={input} />
+              <input name="registration_fee" type="number" min="0" required placeholder="Base Fee (₹)" className={input} />
+              <input name="group_fee" type="number" min="0" defaultValue="0" placeholder="Group Fee (₹)" className={input} />
+              <div className="grid grid-cols-2 gap-2">
+                <input name="min_team_size" type="number" min="1" defaultValue="1" placeholder="Min Size" className={input} />
+                <input name="maximum_team_size" type="number" min="1" max="30" defaultValue="1" placeholder="Max Size" className={input} />
+              </div>
+              <input name="event_description" placeholder="Short description" className={`${input} sm:col-span-2`} />
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
+                <input name="per_member" type="checkbox" /> Multiply fee per member
+              </label>
+              <button type="submit" disabled={busy} className={`${btn} sm:col-span-3`}>Create Event in PostgreSQL</button>
+            </form>
+          )}
+
+          <div className="space-y-1.5">
+            {events.map((e) => {
+              const stRow = eventStatsMap.get(e.id);
               return (
                 <form key={e.id} data-id={e.id} data-name={e.name} onSubmit={saveEvent} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-[#0B0D13] px-4 py-2.5">
-                  <b className="w-44 text-white">{e.name}</b>
+                  <div className="w-52">
+                    <span className="mr-2 rounded border border-[#C4A3FF]/30 bg-[#C4A3FF]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#C4A3FF]">
+                      {e.event_code || `#${e.id}`}
+                    </span>
+                    <b className="text-white">{e.name}</b>
+                  </div>
                   {[["fee", "Fee ₹", e.fee], ["group_fee", "Group ₹", e.group_fee || 0], ["min", "Min", e.min_size], ["max", "Max", e.max_size]].map(([n, l, v]) => (
                     <label key={n} className="text-xs text-zinc-400">
-                      {l} <input name={n} type="number" min="0" defaultValue={v} className="ml-1 w-20 rounded border border-white/15 bg-[#12141C] p-1 text-white" />
+                      {l} <input name={n} type="number" min="0" defaultValue={v} disabled={!hasPerm("manage_events")} className="ml-1 w-20 rounded border border-white/15 bg-[#12141C] p-1 text-white" />
                     </label>
                   ))}
-                  <label className="text-xs"><input name="per" type="checkbox" defaultChecked={!!e.per_member} /> Per person</label>
-                  <label className="text-xs"><input name="on" type="checkbox" defaultChecked={!!e.enabled} /> Open</label>
-                  <button className="rounded-lg border border-white/20 px-3 py-1 text-xs text-white hover:bg-white/10">Save</button>
-                  {e.fee === 0 && (
-                    <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] text-emerald-200">Free (₹0)</span>
+                  <label className="text-xs"><input name="per" type="checkbox" defaultChecked={!!e.per_member} disabled={!hasPerm("manage_events")} /> Per person</label>
+                  <label className="text-xs"><input name="on" type="checkbox" defaultChecked={!!e.enabled} disabled={!hasPerm("manage_events")} /> Open</label>
+                  {hasPerm("manage_events") && (
+                    <button className="rounded-lg border border-white/20 px-3 py-1 text-xs text-white hover:bg-white/10">Save</button>
                   )}
                   <span className="ml-auto text-xs text-zinc-400">
-                    {evAll.length} registered · {evPaid.length} paid · <b className="text-white">₹{sum(evPaid)}</b>
+                    {stRow?.total_registrations ?? 0} reg · {stRow?.confirmed_registrations ?? 0} confirmed · <b className="text-white">₹{stRow?.verified_collection ?? 0}</b>
                   </span>
                 </form>
               );
@@ -566,10 +869,87 @@ export function Admin() {
         </section>
       )}
 
+      {tab === "admins" && hasPerm("manage_admins") && (
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-zinc-400">Manage role-based organiser permissions (`SUPER_ADMIN`, `PAYMENT_VERIFIER`, `REGISTRATION_MANAGER`).</p>
+            <button type="button" className={btn} onClick={() => setShowNewAdmin(!showNewAdmin)}>
+              {showNewAdmin ? "Cancel" : "+ Add Admin Account"}
+            </button>
+          </div>
+
+          {showNewAdmin && (
+            <form onSubmit={createNewAdmin} className={`${box} grid gap-3 sm:grid-cols-5`}>
+              <input name="name" required placeholder="Full Name" className={input} />
+              <input name="email" type="email" required placeholder="Email Address" className={input} />
+              <input name="username" placeholder="Username (optional)" className={input} />
+              <input name="password" type="password" required minLength={12} placeholder="Password (12+ chars)" className={input} />
+              <select name="role" defaultValue="PAYMENT_VERIFIER" className={input}>
+                <option value="PAYMENT_VERIFIER">PAYMENT_VERIFIER</option>
+                <option value="REGISTRATION_MANAGER">REGISTRATION_MANAGER</option>
+                <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+              </select>
+              <button type="submit" disabled={busy} className={`${btn} sm:col-span-5`}>Create Admin Account</button>
+            </form>
+          )}
+
+          <div className="overflow-x-auto rounded-2xl border border-white/10 bg-[#0B0D13]">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-white/10 text-zinc-400">
+                <tr>
+                  <th className="p-3">Name &amp; Username</th>
+                  <th className="p-3">Email</th>
+                  <th className="p-3">Role</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {adminsList.map((a) => (
+                  <tr key={a.id} className="border-t border-white/10">
+                    <td className="p-3">
+                      <b className="text-white">{a.name}</b>
+                      {a.username && <span className="ml-2 font-mono text-zinc-400">@{a.username}</span>}
+                    </td>
+                    <td className="p-3 text-zinc-300">{a.email}</td>
+                    <td className="p-3">
+                      <select
+                        value={a.role}
+                        disabled={busy || a.id === admin.id}
+                        onChange={(e) => changeAdminRole(a, e.target.value)}
+                        className="rounded border border-white/15 bg-[#12141C] px-2 py-1 text-white disabled:opacity-60"
+                      >
+                        <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                        <option value="PAYMENT_VERIFIER">PAYMENT_VERIFIER</option>
+                        <option value="REGISTRATION_MANAGER">REGISTRATION_MANAGER</option>
+                      </select>
+                    </td>
+                    <td className="p-3">
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] ${a.is_active ? BADGE.VERIFIED : BADGE.REJECTED}`}>
+                        {a.is_active ? "ACTIVE" : "INACTIVE"}
+                      </span>
+                    </td>
+                    <td className="p-3">
+                      {a.id !== admin.id ? (
+                        <button type="button" className="underline text-zinc-200" onClick={() => toggleAdminActive(a)}>
+                          {a.is_active ? "Deactivate" : "Reactivate"}
+                        </button>
+                      ) : (
+                        <span className="text-zinc-500">Current session</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {tab === "logs" && (
         <section className="space-y-3">
           <input
-            placeholder="Filter logs by Reg ID, action, or detail"
+            placeholder="Filter logs by Reg No., Admin email, Action, or JSON detail"
             value={logFilter}
             onChange={(e) => setLogFilter(e.target.value)}
             className={`${input} max-w-md`}
@@ -579,18 +959,22 @@ export function Admin() {
               <thead className="border-b border-white/10 text-zinc-400">
                 <tr>
                   <th className="p-3">Time (IST)</th>
-                  <th className="p-3">Reg ID</th>
+                  <th className="p-3">Reg No.</th>
+                  <th className="p-3">Admin</th>
                   <th className="p-3">Action</th>
                   <th className="p-3">Detail</th>
                 </tr>
               </thead>
               <tbody>
-                {logs.map((l, i) => (
-                  <tr key={i} className="border-t border-white/10 align-top">
+                {filteredLogs.map((l) => (
+                  <tr key={l.id} className="border-t border-white/10 align-top">
                     <td className="p-3 whitespace-nowrap text-zinc-400">{fmtTime(l.at)}</td>
                     <td className="p-3 whitespace-nowrap font-mono text-white">{l.reg_id || "—"}</td>
+                    <td className="p-3 whitespace-nowrap text-zinc-400">{l.admin_email || "System"}</td>
                     <td className="p-3 whitespace-nowrap font-medium text-[#C4A3FF]">{l.action}</td>
-                    <td className="p-3 break-all text-zinc-300">{l.detail || "—"}</td>
+                    <td className="p-3 break-all text-zinc-300">
+                      {l.new_value ? JSON.stringify(l.new_value) : "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -603,33 +987,29 @@ export function Admin() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4" role="dialog" aria-modal="true">
           <div className={`${box} max-h-[90vh] w-full max-w-2xl overflow-y-auto space-y-4`}>
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white">{detail.name} — {detail.id}</h2>
+              <h2 className="text-lg font-semibold text-white">
+                {detail.name} — {detail.registration_number || detail.id}
+              </h2>
               <button type="button" onClick={() => setDetail(null)} className="text-zinc-400 hover:text-white">✕</button>
             </div>
             <dl className="grid grid-cols-1 gap-2 rounded-xl border border-white/10 bg-[#12141C] p-4 text-xs sm:grid-cols-2">
               {[
-                ["Event", detail.event],
-                ["Status", rowStatus(detail)],
+                ["Event", `${detail.event_code ? `[${detail.event_code}] ` : ""}${detail.event}`],
+                ["Reg / Pay Status", `${detail.registration_status} · ${rowPayStatus(detail)}`],
                 ["Amount", `₹${detail.amount}`],
-                ["Receipt #", receiptCode(detail.receipt)],
+                ["Hall Ticket #", receiptCode(detail.hall_ticket_number || detail.receipt)],
                 ["Participant", detail.name],
                 ["Mobile / Email", `${detail.mobile} · ${detail.email}`],
-                ["College / Course", `${detail.college} (${detail.course})`],
-                ["Location", `${detail.city}, ${detail.state}`],
+                ["College / Course", `${detail.college}${detail.course ? ` (${detail.course})` : ""}`],
+                ["Location", [detail.city, detail.state].filter(Boolean).join(", ") || "—"],
                 ["Team", detail.team ? `${detail.team} (${detail.size})` : `Individual (${detail.size})`],
                 ["Members", detail.members || "—"],
-                ["Order ID", detail.order_id || "—"],
-                ["Gateway Payment ID", detail.gateway_id || "—"],
-                ["Gateway Status", detail.gateway_status || "—"],
+                ["Payment Ref", detail.order_id || "—"],
                 ["UTR / Reference", detail.utr || "—"],
                 ["Payment Method", detail.method || "—"],
-                ["Verification Source", detail.verification_source || "—"],
-                ["Registered At", fmtTime(detail.created)],
-                ["Checkout Created", fmtTime(detail.payment_created)],
-                ["Paid At", fmtTime(detail.paid_at)],
+                ["Registered At", fmtTime(detail.registered_at || detail.created)],
                 ["Verified At", fmtTime(detail.verified_at)],
-                ["Receipt Issued", fmtTime(detail.receipt_created)],
-                ["Notes / Failure", detail.failure_reason || "—"],
+                ["Notes / Rejection", detail.failure_reason || "—"],
               ].map(([k, v]) => (
                 <div key={k}>
                   <dt className="text-zinc-500">{k}</dt>
@@ -640,28 +1020,37 @@ export function Admin() {
             <div>
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-400">Audit Timeline</h3>
               <div className="space-y-1.5 rounded-xl border border-white/10 bg-[#12141C] p-3 text-xs">
-                {d.logs.filter((l) => l.reg_id === detail.id).map((l, i) => (
-                  <div key={i} className="border-b border-white/5 pb-1 last:border-0 last:pb-0">
+                {(detail.audit_timeline || []).map((l) => (
+                  <div key={l.id} className="border-b border-white/5 pb-1 last:border-0 last:pb-0">
                     <span className="text-zinc-400">{fmtTime(l.at)}</span> · <b className="text-[#C4A3FF]">{l.action}</b>
-                    {l.detail && <div className="break-all text-zinc-300">{l.detail}</div>}
+                    {l.admin_email && <span className="ml-1 text-zinc-500">by {l.admin_email}</span>}
+                    {l.new_value && <div className="break-all text-zinc-300">{JSON.stringify(l.new_value)}</div>}
                   </div>
                 ))}
               </div>
             </div>
             <div className="flex flex-wrap justify-end gap-2">
-              <button className={btnGhost} disabled={busy} onClick={() => resendEmail(detail, rowStatus(detail) === "PAID" ? "hall_ticket" : "welcome")}>
-                {rowStatus(detail) === "PAID" ? "Send / Resend Hall Ticket Mail" : "Resend Welcome Mail"}
-              </button>
+              {hasPerm("resend_tickets") && (
+                <button
+                  className={btnGhost}
+                  disabled={busy}
+                  onClick={() => resendEmail(detail, detail.registration_status === "CONFIRMED" ? "hall_ticket" : "welcome")}
+                >
+                  {detail.registration_status === "CONFIRMED" ? "Resend Hall Ticket Mail" : "Resend Welcome Mail"}
+                </button>
+              )}
               <button className={btnGhost} disabled={busy} onClick={() => previewEmail(detail)}>Preview Email</button>
-              {detail.receipt && (
+              {detail.hall_ticket_number && (
                 <>
-                  <button className={btn} onClick={() => openReceipt(detail, false)}>Download PDF Hall Ticket</button>
-                  <button className={btnGhost} onClick={() => openReceipt(detail, true)}>Print Receipt</button>
+                  <button className={btn} onClick={() => openTicket(detail, false)}>Download PDF Hall Ticket</button>
+                  <button className={btnGhost} onClick={() => openTicket(detail, true)}>Print Ticket</button>
                 </>
               )}
-              <button className="rounded-full border border-rose-400/35 px-4 py-2 text-xs text-rose-300 hover:bg-rose-400/10" disabled={busy} onClick={() => deleteRow(detail)}>
-                Delete Registration
-              </button>
+              {hasPerm("delete_registrations") && (
+                <button className="rounded-full border border-rose-400/35 px-4 py-2 text-xs text-rose-300 hover:bg-rose-400/10" disabled={busy} onClick={() => deleteRow(detail)}>
+                  Delete Registration
+                </button>
+              )}
               <button className={btnGhost} onClick={() => setDetail(null)}>Close</button>
             </div>
           </div>
@@ -675,13 +1064,13 @@ export function Admin() {
               {modal.type === "verify" ? `Verify Payment — ${modal.row.id}` : modal.type === "reject" ? `Reject Payment — ${modal.row.id}` : `Refund — ${modal.row.id}`}
             </h2>
             <p className="text-xs text-zinc-400">
-              {modal.row.name} · {modal.row.event} · ₹{modal.row.amount}
+              {modal.row.name} · {modal.row.event_code ? `[${modal.row.event_code}] ` : ""}{modal.row.event} · ₹{modal.row.amount}
             </p>
             {modal.type === "verify" ? (
               <>
                 <label className="block text-xs text-zinc-400">
                   12-digit UTR from bank statement
-                  <input name="utr" required pattern="\d{12}" defaultValue={modal.row.utr || ""} placeholder="12-digit UTR" className={`${input} mt-1`} />
+                  <input name="utr" required pattern="\d{12}" defaultValue={modal.row.utr || ""} placeholder="12-digit UTR" className={`${input} mt-1 font-mono`} />
                 </label>
                 <label className="block text-xs text-zinc-400">
                   Exact amount credited (₹)
@@ -694,7 +1083,8 @@ export function Admin() {
                 <input
                   name="reason"
                   required
-                  defaultValue={modal.type === "reject" ? "Bank credit not found" : ""}
+                  minLength={3}
+                  defaultValue={modal.type === "reject" ? "Bank credit not found for this UTR" : ""}
                   placeholder="Enter reason"
                   className={`${input} mt-1`}
                 />
@@ -703,7 +1093,7 @@ export function Admin() {
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" className={btnGhost} onClick={() => setModal(null)}>Cancel</button>
               <button className={btn} disabled={busy}>
-                {modal.type === "verify" ? "Confirm & Issue Receipt" : modal.type === "reject" ? "Reject Payment" : "Mark Refunded"}
+                {modal.type === "verify" ? "Confirm & Issue Hall Ticket" : modal.type === "reject" ? "Reject Payment" : "Mark Refunded"}
               </button>
             </div>
           </form>

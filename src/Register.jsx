@@ -1,23 +1,28 @@
-import { useEffect, useState } from "react";
-import { HallTicket } from "./HallTicket.jsx";
+import { lazy, Suspense, useEffect, useState } from "react";
+const HallTicket = lazy(() => import("./HallTicket.jsx").then((m) => ({ default: m.HallTicket })));
 
 const API = import.meta.env.VITE_API_URL || "";
 export const btn = "rounded-full bg-gradient-to-r from-[#B9C6FF] via-[#B4A4FF] to-[#E9A8D6] px-5 py-2.5 text-sm font-semibold text-[#0B0B1A] disabled:opacity-50 transition hover:opacity-95";
 export const btnGhost = "rounded-full border border-white/20 px-5 py-2.5 text-sm font-medium text-white hover:bg-white/5 disabled:opacity-50 transition";
 export const input = "w-full rounded-xl border border-white/15 bg-[#12141C] px-3 py-2.5 text-sm text-white";
 export const box = "rounded-2xl border border-white/10 bg-[#0B0D13] p-5";
-export const font = { fontFamily: "'Poppins', system-ui, sans-serif" };
+export const font = { fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" };
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
-export async function api(path, { body, token, blob } = {}) {
+export async function api(path, { body, method, token, blob, headers = {} } = {}) {
+  const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined;
   const r = await fetch(`${API}/api/${path}`, {
-    method: body ? "POST" : "GET",
-    body: body && JSON.stringify(body),
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token || ""}` },
-  }).catch(() => {
+    method: method || (body !== undefined ? "POST" : "GET"),
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token || ""}`, ...headers },
+    signal,
+  }).catch((err) => {
+    if (err?.name === "TimeoutError") {
+      throw new Error("Request timed out on a slow connection. Please try again.");
+    }
     throw new Error("Can't reach the registration server. Check your connection.");
   });
   if (r.ok && blob) return r.blob();
@@ -54,29 +59,100 @@ const feeLabel = (ev, count) => {
   return ev.max_size > 1 ? `Whole team fee ₹${ev.fee}` : `Entry fee ₹${ev.fee}`;
 };
 
+const DUMMY_UTRS = new Set(["123456789012", "012345678901", "987654321098", "123456123456"]);
+const isDummyUtr = (utr) => /^(\d)\1{11}$/.test(utr) || DUMMY_UTRS.has(utr);
+
+function CaptchaField({ challenge, answer, onAnswerChange, onRefresh, disabled = false }) {
+  return (
+    <div className="rounded-xl border border-white/15 bg-[#12141C] p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
+        <span>Human Verification (CAPTCHA)</span>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={disabled}
+          className="text-[#C4A3FF] underline hover:text-white disabled:opacity-50"
+        >
+          ↻ New code
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {challenge?.image_data_url ? (
+          <img
+            src={challenge.image_data_url}
+            alt="Security verification code"
+            className="h-14 w-44 rounded-lg border border-white/10 bg-[#0B0D13] object-contain"
+          />
+        ) : (
+          <div className="grid h-14 w-44 place-items-center rounded-lg border border-white/10 bg-[#0B0D13] text-xs text-zinc-500">
+            Loading code…
+          </div>
+        )}
+        <input
+          type="text"
+          required
+          maxLength={8}
+          autoComplete="off"
+          value={answer}
+          onChange={(e) => onAnswerChange(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+          placeholder="Enter 5-char code"
+          aria-label="Enter security verification code"
+          className={`${input} flex-1 min-w-36 font-mono uppercase tracking-widest`}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function RegisterHost() {
   const [id, setId] = useState(null);
   const [events, setEvents] = useState([]);
   const [members, setMembers] = useState([]);
   const [draft, setDraft] = useState(null);
+  const [regCaptcha, setRegCaptcha] = useState(null);
+  const [regCaptchaAns, setRegCaptchaAns] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const loadRegCaptcha = () =>
+    api("captcha/challenge")
+      .then((c) => {
+        setRegCaptcha(c);
+        setRegCaptchaAns("");
+      })
+      .catch(() => {});
+
   useEffect(() => {
+    window.__ezRegReady = true;
     const open = (e) => {
       setId(e.detail);
       setMembers([]);
       setDraft(null);
+      setRegCaptcha(null);
+      setRegCaptchaAns("");
       setErr("");
       setBusy(false);
       api("events").then(setEvents).catch((x) => setErr(x.message));
     };
     window.addEventListener("ez-register", open);
-    if (new URLSearchParams(location.search).has("test")) {
+    if (window.__ezPendingReg) {
+      open({ detail: window.__ezPendingReg });
+      window.__ezPendingReg = null;
+    } else if (new URLSearchParams(location.search).has("test")) {
       open({ detail: 29 });
     }
-    return () => window.removeEventListener("ez-register", open);
+    return () => {
+      window.__ezRegReady = false;
+      window.removeEventListener("ez-register", open);
+    };
   }, []);
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("ez-modal-open", { detail: Boolean(id) }));
+    return () => {
+      if (id) window.dispatchEvent(new CustomEvent("ez-modal-open", { detail: false }));
+    };
+  }, [id]);
 
   if (!id) return null;
   const ev = events.find((e) => e.id === id);
@@ -104,19 +180,33 @@ export function RegisterHost() {
       return setErr("Enter names for all team members.");
     }
     setDraft({ ...data, members: list.map((m) => m.trim()) });
+    loadRegCaptcha();
   };
 
   const confirmAndPay = async () => {
     if (busy || !draft) return;
+    if (!regCaptcha?.captcha_id || !regCaptchaAns.trim()) {
+      return setErr("Please enter the security verification code before continuing.");
+    }
     setBusy(true);
     setErr("");
     try {
-      const r = await api("register", { body: { ...draft, eventId: id } });
-      store.set(r.id, r.token);
-      location.href = `/?reg=${r.id}&go=1#${r.token}`;
+      const r = await api("registrations", {
+        body: {
+          ...draft,
+          event_id: id,
+          captcha_id: regCaptcha.captcha_id,
+          captcha_answer: regCaptchaAns.trim(),
+        },
+      });
+      const regNumber = r.registration_number || r.id;
+      const accessToken = r.access_token || r.token;
+      store.set(regNumber, accessToken);
+      location.href = `/?reg=${encodeURIComponent(regNumber)}#${encodeURIComponent(accessToken)}`;
     } catch (x) {
       setErr(x.message);
       setBusy(false);
+      loadRegCaptcha();
     }
   };
 
@@ -162,10 +252,22 @@ export function RegisterHost() {
             <span>{feeLabel(ev, count)}</span>
             <b className="text-base text-white">Total ₹{total}</b>
           </div>
+          <CaptchaField
+            challenge={regCaptcha}
+            answer={regCaptchaAns}
+            onAnswerChange={setRegCaptchaAns}
+            onRefresh={loadRegCaptcha}
+            disabled={busy}
+          />
           {err && <p role="alert" className="text-sm text-rose-300">{err}</p>}
           <div className="flex flex-col gap-3 sm:flex-row">
             <button type="button" className={btnGhost} disabled={busy} onClick={() => setDraft(null)}>Back to edit</button>
-            <button type="button" className={`${btn} flex-1`} disabled={busy} onClick={confirmAndPay}>
+            <button
+              type="button"
+              className={`${btn} flex-1`}
+              disabled={busy || !regCaptcha?.captcha_id || !regCaptchaAns.trim()}
+              onClick={confirmAndPay}
+            >
               {busy
                 ? "Creating registration…"
                 : total > 0
@@ -222,6 +324,12 @@ export function RegisterHost() {
               {feeLabel(ev, count)}. <b>Total ₹{total}</b>
             </p>
             <button className={`${btn} sm:col-span-2`} disabled={busy}>Review & continue</button>
+            <p className="text-center text-[11px] text-zinc-500 sm:col-span-2">
+              By continuing, you agree to our{" "}
+              <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("ez-legal", { detail: "terms" }))} className="underline hover:text-zinc-300">Terms</button>,{" "}
+              <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("ez-legal", { detail: "privacy" }))} className="underline hover:text-zinc-300">Privacy</button> &amp;{" "}
+              <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("ez-legal", { detail: "refund" }))} className="underline hover:text-zinc-300">Refund Policy</button>.
+            </p>
           </>}
           {err && <p role="alert" className="text-sm text-rose-300 sm:col-span-2">{err}</p>}
         </form>
@@ -240,70 +348,188 @@ const STATUS_META = {
   PENDING: { title: "Payment Pending", tone: "text-white", label: "PENDING" },
 };
 
+const todayIsoIst = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+const getRemainingSeconds = (expiresAt) =>
+  expiresAt ? Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000)) : 0;
+const getUnlockWaitSeconds = (qrGeneratedAt) => {
+  if (!qrGeneratedAt) return 0;
+  const elapsed = Math.floor((Date.now() - new Date(qrGeneratedAt).getTime()) / 1000);
+  return Math.max(0, 10 - elapsed);
+};
+const formatCountdown = (secs) =>
+  `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
+
 export function Status() {
   const q = new URLSearchParams(location.search);
   const id = q.get("reg");
   const token = location.hash.slice(1) || store.get(id);
   const [r, setR] = useState(null);
+  const [qrSession, setQrSession] = useState(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [unlockWaitSecs, setUnlockWaitSecs] = useState(10);
+  const [paymentStepUnlocked, setPaymentStepUnlocked] = useState(false);
+  const [utrInput, setUtrInput] = useState("");
+  const [confirmAmount, setConfirmAmount] = useState("");
+  const [paymentApp, setPaymentApp] = useState("Google Pay");
+  const [declarationChecked, setDeclarationChecked] = useState(false);
+  const [utrCaptcha, setUtrCaptcha] = useState(null);
+  const [utrCaptchaAns, setUtrCaptchaAns] = useState("");
+  const [txDate, setTxDate] = useState(todayIsoIst);
+  const [copiedUpi, setCopiedUpi] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [qrBusy, setQrBusy] = useState(false);
 
-  const load = (verify = false) =>
-    api(`reg/${id}${verify ? "/verify" : ""}`, { token, body: verify ? {} : undefined })
-      .then(setR)
+  const loadUtrCaptcha = () =>
+    api("captcha/challenge")
+      .then((c) => {
+        setUtrCaptcha(c);
+        setUtrCaptchaAns("");
+      })
+      .catch(() => {});
+
+  const load = () => {
+    if (!id || !token) {
+      return Promise.resolve().then(() =>
+        setErr("Missing registration access token. Please use your registration confirmation link."),
+      );
+    }
+    return api(`registrations/${encodeURIComponent(id)}`, { token })
+      .then((data) => {
+        setErr("");
+        setR(data);
+      })
       .catch((x) => setErr(x.message));
+  };
 
-  const pay = async () => {
-    setBusy(true);
+  const generateQr = async () => {
+    if (!id || !token || qrBusy) return;
+    setQrBusy(true);
     setErr("");
     try {
-      const res = await api(`reg/${id}/pay`, { body: {}, token });
-      if (res.free) {
-        if (res.registration) setR(res.registration);
-        else await load(true);
-        setBusy(false);
-        return;
-      }
-      location.href = res.checkoutUrl;
+      const session = await api("payments/generate-qr", {
+        token,
+        body: { registration_id: id },
+      });
+      setQrSession(session);
+      setSecondsLeft(getRemainingSeconds(session.expires_at));
+      setUnlockWaitSecs(getUnlockWaitSeconds(session.qr_generated_at));
+      setPaymentStepUnlocked(false);
+      setDeclarationChecked(false);
+      setConfirmAmount("");
+      setUtrInput("");
+      await load();
     } catch (x) {
       setErr(x.message);
-      setBusy(false);
-      load(true);
+    } finally {
+      setQrBusy(false);
     }
   };
 
-  const cancel = async () => {
+  useEffect(() => {
+    load();
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, 5000);
+    return () => clearInterval(t);
+  }, []); // eslint-disable-line
+
+  const stateKey =
+    r?.registration_status === "CONFIRMED" || r?.status === "PAID"
+      ? "PAID"
+      : r?.raw_payment_status === "REFUNDED" || r?.status === "REFUNDED"
+      ? "REFUNDED"
+      : r?.payment_status || "PENDING";
+  const meta = STATUS_META[stateKey] || STATUS_META.PENDING;
+  const paid = stateKey === "PAID";
+
+  useEffect(() => {
+    if (!r || r.registration_status !== "PENDING_PAYMENT" || Number(r.amount) <= 0) return;
+    if (stateKey !== "PENDING" || qrSession || qrBusy) return;
+    const timer = setTimeout(() => {
+      generateQr();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [r?.registration_number, r?.registration_status, r?.amount, stateKey]); // eslint-disable-line
+
+  useEffect(() => {
+    if (!qrSession?.expires_at || stateKey === "PAID" || stateKey === "REVIEW") return;
+    const tick = () => {
+      setSecondsLeft(getRemainingSeconds(qrSession.expires_at));
+      setUnlockWaitSecs(getUnlockWaitSeconds(qrSession.qr_generated_at));
+    };
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [qrSession?.expires_at, qrSession?.qr_generated_at, stateKey]);
+
+  const unlockPaymentForm = () => {
+    if (unlockWaitSecs > 0 || secondsLeft === 0) return;
+    setErr("");
+    setPaymentStepUnlocked(true);
+    loadUtrCaptcha();
+  };
+
+  const submitUtr = async (e) => {
+    e.preventDefault();
+    if (busy || !qrSession || !paymentStepUnlocked) return;
+    const cleanUtr = utrInput.replace(/\D/g, "");
+    if (!/^\d{12}$/.test(cleanUtr)) {
+      return setErr("Enter the exact 12-digit UPI UTR / Reference number from your payment app.");
+    }
+    if (isDummyUtr(cleanUtr)) {
+      return setErr("Enter your genuine 12-digit bank UPI UTR number (dummy patterns are blocked).");
+    }
+    if (Number(confirmAmount) !== Number(qrSession.expected_amount)) {
+      return setErr(`Confirm Paid Amount must match exact fee ₹${qrSession.expected_amount}.`);
+    }
+    if (!declarationChecked) {
+      return setErr("Confirm the payment declaration checkbox before submitting your UTR.");
+    }
+    if (!utrCaptcha?.captcha_id || !utrCaptchaAns.trim()) {
+      return setErr("Enter the security verification code.");
+    }
     setBusy(true);
     setErr("");
     try {
-      setR(await api(`reg/${id}/cancel`, { body: {}, token }));
+      const updated = await api(`registrations/${encodeURIComponent(id)}/submit-payment`, {
+        token,
+        body: {
+          payment_reference: qrSession.payment_reference,
+          upi_transaction_id: cleanUtr,
+          submitted_amount: Number(confirmAmount),
+          payment_app: paymentApp,
+          transaction_date: txDate,
+          confirmed_payment: true,
+          captcha_id: utrCaptcha.captcha_id,
+          captcha_answer: utrCaptchaAns.trim(),
+        },
+      });
+      setR(updated);
+      setQrSession(null);
+      setPaymentStepUnlocked(false);
+      setUtrInput("");
+      setConfirmAmount("");
+      setDeclarationChecked(false);
     } catch (x) {
       setErr(x.message);
+      loadUtrCaptcha();
     } finally {
       setBusy(false);
     }
   };
 
-  useEffect(() => {
-    if (new URLSearchParams(location.search).get("go")) {
-      history.replaceState(null, "", `/?reg=${id}#${token}`);
-      Promise.resolve().then(pay);
-    } else {
-      load(true);
-    }
-    const t = setInterval(() => load(true), 5000);
-    return () => clearInterval(t);
-  }, []); // eslint-disable-line
-
-  const stateKey = r?.status === "PAID" ? "PAID" : r?.status === "REFUNDED" ? "REFUNDED" : r?.payment_status || "PENDING";
-  const meta = STATUS_META[stateKey] || STATUS_META.PENDING;
-  const paid = stateKey === "PAID";
-  const canPay = r && !paid && stateKey !== "REVIEW" && stateKey !== "REFUNDED";
+  const copyUpi = () => {
+    if (!qrSession?.payee_upi_id) return;
+    navigator.clipboard?.writeText(qrSession.payee_upi_id).then(() => {
+      setCopiedUpi(true);
+      setTimeout(() => setCopiedUpi(false), 1800);
+    }).catch(() => {});
+  };
 
   const receipt = async (print) => {
     const w = print && window.open();
     try {
-      const b = await api(`reg/${id}/receipt`, { token, blob: true });
+      const b = await api(`reg/${encodeURIComponent(id)}/receipt`, { token, blob: true });
       if (w) w.location = URL.createObjectURL(b);
       else save(b, `${id}-receipt.pdf`);
     } catch (x) {
@@ -312,31 +538,247 @@ export function Status() {
     }
   };
 
+  const showPaymentPanel =
+    r &&
+    r.registration_status === "PENDING_PAYMENT" &&
+    Number(r.amount) > 0 &&
+    stateKey !== "REVIEW" &&
+    stateKey !== "PAID";
+
   return (
     <main className="min-h-screen bg-[#07080A] p-4 text-zinc-300" style={font}>
-      <div className={`${box} mx-auto ${paid ? "max-w-3xl" : "max-w-lg"} space-y-4`}>
+      <div className={`${box} mx-auto ${paid ? "max-w-3xl" : "max-w-xl"} space-y-4`}>
         <h1 className={`text-xl font-semibold ${r ? meta.tone : "text-white"}`}>
-          {r ? meta.title : busy ? "Opening secure payment checkout…" : "Verifying your registration…"}
+          {r ? meta.title : "Loading your registration…"}
         </h1>
 
         {paid && r ? (
-          <HallTicket r={r} token={token} onReceipt={receipt} onError={setErr} />
+          <Suspense fallback={<div className="p-4 text-xs text-zinc-400">Loading Interactive Hall Ticket…</div>}>
+            <HallTicket r={r} token={token} onReceipt={receipt} onError={setErr} />
+          </Suspense>
         ) : (
           <>
             {stateKey === "REVIEW" && (
               <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3.5 text-xs text-amber-100 space-y-1">
                 <div className="font-semibold text-amber-300">
-                  ✓ UTR Submitted{r?.utr ? ` (${r.utr})` : ""} — Waiting for Organiser Verification
+                  ✓ Checkout Submitted &amp; QR Invalidated{r?.utr ? ` (UTR ${r.utr})` : ""} — Awaiting Verification
                 </div>
                 <p>
-                  Do not pay again. This page checks automatically every 5 seconds — as soon as the organiser verifies your payment, your <strong>Interactive QR Hall Ticket</strong> will appear here and be sent to your email.
+                  This registration&apos;s payment QR has been <strong>permanently invalidated &amp; locked</strong> to prevent duplicate or double payments. Do not pay again. This page refreshes automatically every 5 seconds — once verified, your <strong>Interactive QR Hall Ticket</strong> will unlock here and arrive by email.
                 </p>
               </div>
             )}
             {(stateKey === "FAILED" || stateKey === "CANCELLED" || stateKey === "EXPIRED") && (
-              <p className="rounded-xl border border-rose-400/20 bg-rose-400/10 p-3 text-xs text-rose-200">
-                {r?.failure_reason || "Your registration is not confirmed yet. You can safely retry the payment below."}
-              </p>
+              <div className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3.5 text-xs text-rose-200 space-y-2">
+                <p>{r?.failure_reason || "Previous payment attempt was rejected or expired."}</p>
+                {showPaymentPanel && !qrSession && (
+                  <button type="button" className={btn} disabled={qrBusy} onClick={generateQr}>
+                    {qrBusy ? "Generating fresh QR…" : "Generate Fresh 5-Minute UPI QR"}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {showPaymentPanel && qrSession && (
+              <section className="rounded-2xl border border-[#C4A3FF]/30 bg-[#12141C] p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs uppercase tracking-wider text-[#C4A3FF]">Single-Use Dynamic UPI QR Checkout</div>
+                    <div className="text-base font-semibold text-white">
+                      Pay Exact Fee: <span className="text-emerald-300">₹{qrSession.expected_amount}</span>
+                    </div>
+                  </div>
+                  <div
+                    className={`rounded-full border px-3 py-1 text-xs font-mono font-semibold ${
+                      secondsLeft > 0
+                        ? secondsLeft <= 60
+                          ? "border-rose-400/40 bg-rose-400/10 text-rose-300"
+                          : "border-emerald-400/30 bg-emerald-400/10 text-emerald-300"
+                        : "border-amber-400/40 bg-amber-400/10 text-amber-300"
+                    }`}
+                  >
+                    {secondsLeft > 0 ? `Expires in ${formatCountdown(secondsLeft)}` : "QR Invalidated (Expired)"}
+                  </div>
+                </div>
+
+                {!paymentStepUnlocked ? (
+                  <>
+                    <div className="grid gap-4 sm:grid-cols-[12.5rem_1fr] items-center">
+                      <div className="relative mx-auto w-48 rounded-2xl bg-white p-2.5 shadow-lg">
+                        <img
+                          src={qrSession.qr_data_url}
+                          alt={`UPI QR code for ${qrSession.payment_reference}`}
+                          className={`h-full w-full rounded-lg transition ${secondsLeft === 0 ? "opacity-25 blur-[1px]" : ""}`}
+                        />
+                        {secondsLeft === 0 && (
+                          <div className="absolute inset-0 grid place-items-center p-3 text-center">
+                            <button type="button" className={`${btn} text-xs px-3 py-2`} disabled={qrBusy} onClick={generateQr}>
+                              {qrBusy ? "Refreshing…" : "Refresh 5m QR"}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-2 text-xs text-zinc-300">
+                        <div>
+                          <span className="text-zinc-500">Payee Display Name:</span>{" "}
+                          <b className="text-white">{qrSession.payee_name}</b>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>
+                            <span className="text-zinc-500">UPI ID:</span>{" "}
+                            <b className="font-mono text-white">{qrSession.payee_upi_id}</b>
+                          </span>
+                          <button type="button" onClick={copyUpi} className="rounded-md border border-white/15 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/10">
+                            {copiedUpi ? "Copied" : "Copy"}
+                          </button>
+                        </div>
+                        <div>
+                          <span className="text-zinc-500">Payment Ref:</span>{" "}
+                          <span className="font-mono text-white">{qrSession.payment_reference}</span>
+                        </div>
+                        <ol className="list-decimal list-inside space-y-1 pt-1 text-zinc-400">
+                          <li>Scan this single-use QR with GPay, PhonePe, Paytm, or BHIM.</li>
+                          <li>Pay exact amount <b className="text-zinc-200">₹{qrSession.expected_amount}</b> (banking app may also show the verified account name).</li>
+                          <li>Click the button below only <b>after</b> completing UPI transfer.</li>
+                        </ol>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-3.5 space-y-2.5 text-xs">
+                      <div className="font-semibold text-amber-200">
+                        Step 2: UTR Entry Locked Until Payment Is Complete
+                      </div>
+                      <p className="text-zinc-400">
+                        Do not pay twice or reuse a UTR across events — each UTR can only verify one registration and becomes locked immediately on submit.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={unlockPaymentForm}
+                          disabled={unlockWaitSecs > 0 || secondsLeft === 0}
+                          className={btn}
+                        >
+                          {secondsLeft === 0
+                            ? "QR Expired — Refresh Above First"
+                            : unlockWaitSecs > 0
+                            ? `Scan & Pay First (Unlocks in ${unlockWaitSecs}s)`
+                            : `I Have Completed ₹${qrSession.expected_amount} Payment → Enter UTR`}
+                        </button>
+                        {secondsLeft === 0 && (
+                          <button type="button" className={btnGhost} disabled={qrBusy} onClick={generateQr}>
+                            {qrBusy ? "Refreshing…" : "Generate Fresh QR"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <form onSubmit={submitUtr} className="grid gap-3 border-t border-white/10 pt-3 sm:grid-cols-2">
+                    <div className="sm:col-span-2 flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-emerald-300">
+                        Step 2: Submit Verified Transfer Proof (Ref {qrSession.payment_reference})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentStepUnlocked(false)}
+                        className="text-zinc-400 underline hover:text-white"
+                      >
+                        ← Back to QR
+                      </button>
+                    </div>
+                    <label className="block text-xs text-zinc-400">
+                      12-Digit UPI UTR / Reference No.
+                      <input
+                        name="utr"
+                        required
+                        inputMode="numeric"
+                        maxLength={12}
+                        pattern="\d{12}"
+                        value={utrInput}
+                        onChange={(e) => setUtrInput(e.target.value.replace(/\D/g, "").slice(0, 12))}
+                        placeholder="Enter 12-digit UTR number"
+                        className={`${input} mt-1 font-mono`}
+                      />
+                    </label>
+                    <label className="block text-xs text-zinc-400">
+                      Confirm Paid Amount (₹)
+                      <input
+                        name="submitted_amount"
+                        type="number"
+                        required
+                        min={1}
+                        step="1"
+                        value={confirmAmount}
+                        onChange={(e) => setConfirmAmount(e.target.value)}
+                        placeholder={`Type ${qrSession.expected_amount}`}
+                        className={`${input} mt-1 font-mono`}
+                      />
+                    </label>
+                    <label className="block text-xs text-zinc-400">
+                      UPI App Used
+                      <select
+                        name="payment_app"
+                        value={paymentApp}
+                        onChange={(e) => setPaymentApp(e.target.value)}
+                        className={`${input} mt-1`}
+                      >
+                        {["Google Pay", "PhonePe", "Paytm", "BHIM", "Amazon Pay", "Other UPI App"].map((app) => (
+                          <option key={app} value={app}>{app}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-xs text-zinc-400">
+                      Payment Date
+                      <input
+                        name="transaction_date"
+                        type="date"
+                        required
+                        max={todayIsoIst()}
+                        value={txDate}
+                        onChange={(e) => setTxDate(e.target.value)}
+                        className={`${input} mt-1`}
+                      />
+                    </label>
+                    <div className="sm:col-span-2">
+                      <CaptchaField
+                        challenge={utrCaptcha}
+                        answer={utrCaptchaAns}
+                        onAnswerChange={setUtrCaptchaAns}
+                        onRefresh={loadUtrCaptcha}
+                        disabled={busy}
+                      />
+                    </div>
+                    <label className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-white/10 bg-black/25 p-3 text-xs text-zinc-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={declarationChecked}
+                        onChange={(e) => setDeclarationChecked(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 accent-[#C4A3FF]"
+                      />
+                      <span>
+                        I confirm that I have actually transferred <b>₹{qrSession.expected_amount}</b> via UPI for{" "}
+                        <b className="font-mono">{id}</b>. Submitting a fake UTR or pasting one UTR across two events will invalidate checkout and trigger rejection.
+                      </span>
+                    </label>
+                    <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
+                      <button
+                        type="submit"
+                        className={btn}
+                        disabled={
+                          busy ||
+                          utrInput.length !== 12 ||
+                          Number(confirmAmount) !== Number(qrSession.expected_amount) ||
+                          !declarationChecked ||
+                          !utrCaptchaAns.trim()
+                        }
+                      >
+                        {busy ? "Locking Checkout & Submitting…" : "Complete Checkout & Submit UTR"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </section>
             )}
 
             {r && (
@@ -344,14 +786,14 @@ export function Status() {
                 {[
                   ["Name", r.name],
                   ["Event", r.event],
-                  ["Registration ID", r.id],
-                  ["Order ID", r.order_id],
+                  ["Registration ID", r.registration_number || r.id],
+                  ["Payment Ref", r.order_id],
                   ["Team", r.team],
                   ["Members", r.members],
                   ["College", r.college],
                   ["Transaction (UTR)", r.utr],
                   ["Amount due", `₹${r.amount}`],
-                  ["Registration", stateKey === "REFUNDED" ? "REFUNDED" : "PENDING"],
+                  ["Registration", r.registration_status || (stateKey === "REFUNDED" ? "REFUNDED" : "PENDING")],
                   ["Payment status", meta.label],
                   ["Verified at", r.verified_at ? new Date(r.verified_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : ""],
                 ]
@@ -366,16 +808,10 @@ export function Status() {
             )}
 
             <div className="flex flex-wrap gap-3">
-              {canPay && (
-                <button className={btn} disabled={busy} onClick={pay}>
-                  {busy ? "Opening payment…" : ["FAILED", "CANCELLED", "EXPIRED"].includes(stateKey) ? "Retry payment" : "Proceed to pay"}
-                </button>
-              )}
-              {r && stateKey === "PENDING" && r.order_id && (
-                <button className={btnGhost} disabled={busy} onClick={cancel}>Cancel payment</button>
-              )}
               {r && (
-                <button className={btnGhost} disabled={busy} onClick={() => load(true)}>Refresh status</button>
+                <button className={btnGhost} disabled={busy} onClick={() => { setBusy(true); load().finally(() => setBusy(false)); }}>
+                  Refresh status
+                </button>
               )}
             </div>
           </>

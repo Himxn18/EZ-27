@@ -4,9 +4,10 @@ import {
   Maximize2, CalendarDays, Sparkles, Camera, ChevronLeft, ChevronRight, ChevronUp, ChevronDown,
 } from "lucide-react";
 import { FloatingPetals, PhoenixCrystal } from "./Motifs";
+import { detectLowEnd, shouldAvoidMediaPreload } from "./perf";
 
 const VIDEO_RATIO = "16 / 9";
-const HERO_STATS = [["3", "Days"], ["24", "Events"], ["5", "Arenas"], ["₹1.5L+", "Prizes"]];
+const HERO_STATS = [["3", "Days"], ["24", "Events"], ["5", "Arenas"], ["₹20K", "BGMI+RC24"]];
 const FEST_START = new Date("2027-01-21T09:00:00+05:30");
 
 const CSS = `
@@ -37,6 +38,7 @@ const CSS = `
 
 .hz-eq{width:3px;height:12px;border-radius:2px;background:linear-gradient(#8FD3FF,#F2A6D0);transform-origin:bottom;animation:hzeq .9s ease-in-out infinite}
 @keyframes hzeq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+.hz-dial{background:repeating-linear-gradient(90deg,rgba(255,255,255,.32) 0 1px,transparent 1px 4px),linear-gradient(180deg,#241F3A,#0F0C1A)}
 .hz-sound-pill{animation:hzsound 2.2s ease-in-out infinite}@keyframes hzsound{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
 .hz-dial{background:repeating-linear-gradient(90deg,rgba(255,255,255,0.28) 0 2px,rgba(20,16,38,0.85) 2px 5px)}
 [data-off] *,[data-off]{animation-play-state:paused !important}
@@ -126,27 +128,32 @@ function Count({ v }) {
   return <>{x}</>;
 }
 
-function Title({ off }) {
+function Title({ off, lite }) {
   const ref = useRef(null);
   const move = (e) => {
-    if (!ref.current) return;
+    if (lite || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
     ref.current.style.setProperty("--tx", `${e.clientX - r.left}px`);
     ref.current.style.setProperty("--ty", `${e.clientY - r.top}px`);
   };
   const ripple = (e) => {
     const t = e.target.closest ? e.target.closest(".hz-l") : null;
-    if (!t || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!t || !ref.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const letters = [...ref.current.querySelectorAll(".hz-l")];
     const i = letters.indexOf(t);
     letters.forEach((el, j) => {
+      if (typeof el.getAnimations === "function") {
+        el.getAnimations().forEach((a) => {
+          if (a.id === "hz-dance") a.cancel();
+        });
+      }
       const d = Math.abs(j - i), sc = Math.max(1, 1.28 - d * 0.06);
       el.animate([
         { transform: "translate3d(0,0,0) scale(1)" },
         { transform: `translate3d(0,${-20 + d * 2}%,0) scale(${sc}) rotate(${j % 2 ? 4 : -4}deg)`, offset: 0.35 },
         { transform: "translate3d(0,3%,0) scale(.97)", offset: 0.7 },
         { transform: "translate3d(0,0,0) scale(1)" },
-      ], { duration: 700, delay: d * 48, easing: "cubic-bezier(.2,.8,.2,1)" });
+      ], { id: "hz-dance", duration: 700, delay: d * 48, easing: "cubic-bezier(.2,.8,.2,1)" });
     });
   };
   return (
@@ -207,6 +214,7 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
   const secRef = useRef(null), gridRef = useRef(null), tilt = useRef(null), camWrap = useRef(null);
   const vref = useRef(null), bar = useRef(null), time = useRef(null);
   const userPaused = useRef(false);
+  const userMuted = useRef(false);
   const [playing, setPlaying] = useState(true);
   const [muted, setMuted] = useState(false);
   const [fail, setFail] = useState(false);
@@ -215,6 +223,9 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
   const [flashKey, setFlashKey] = useState(false);
   const [daysLeft] = useState(() => Math.max(0, Math.ceil((FEST_START.getTime() - Date.now()) / 86400000)));
   const isLg = useMedia("(min-width:1024px)");
+  const lite = detectLowEnd();
+  const slowConn = shouldAvoidMediaPreload();
+  const showAmbient = !lite && isLg;
   const off = !inView || paused;
 
   useEffect(() => {
@@ -230,8 +241,9 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
     return () => io.disconnect();
   }, []);
 
-  /* Scroll-linked camera viewfinder scale & subtle parallax depth (pure transform, zero re-renders) */
+  /* Scroll-linked camera viewfinder scale & subtle parallax depth (disabled on low-end devices) */
   useEffect(() => {
+    if (lite) return undefined;
     let raf;
     const onScroll = () => {
       cancelAnimationFrame(raf);
@@ -243,36 +255,61 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(raf); };
-  }, []);
+  }, [lite]);
 
-  /* Play seamlessly once Preloader parts */
+  /* Play directly once Preloader opens — stays playing while scrolling until timeline completes */
   useEffect(() => {
-    const v = vref.current; if (!v) return;
-    if (paused) { v.pause(); return; }
-    if (!inView || userPaused.current) return;
+    const v = vref.current; if (!v) return undefined;
+    if (paused) { v.pause(); return undefined; }
+    if (userPaused.current) return undefined;
 
-    v.muted = false;
+    let active = true;
+    const detach = () => {
+      window.removeEventListener("click", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+    const unlock = () => {
+      detach();
+      if (!active || userPaused.current || userMuted.current || !vref.current) return;
+      const vid = vref.current;
+      vid.muted = false;
+      vid.volume = 1;
+      const up = vid.play();
+      if (up !== undefined) {
+        up.then(() => {
+          setMuted(false);
+          setPlaying(true);
+        }).catch(() => {
+          vid.muted = true;
+          setMuted(true);
+          vid.play().catch(() => {});
+        });
+      }
+    };
+
+    v.muted = userMuted.current;
     v.volume = 1;
     const p = v.play();
     if (p !== undefined) {
-      p.then(() => { setMuted(false); setPlaying(true); }).catch(() => {
+      p.then(() => {
+        if (!active) return;
+        setMuted(v.muted);
+        setPlaying(true);
+      }).catch(() => {
+        if (!active) return;
         v.muted = true;
         setMuted(true);
         v.play().catch(() => {});
-        const unlock = () => {
-          if (userPaused.current) return;
-          v.muted = false;
-          v.volume = 1;
-          setMuted(false);
-          v.play().catch(() => {});
-          window.removeEventListener("pointerdown", unlock);
-          window.removeEventListener("keydown", unlock);
-        };
-        window.addEventListener("pointerdown", unlock, { passive: true });
+        // Only unlock sound on real completed tap/click or key press (never touch-scroll pointerdown)
+        window.addEventListener("click", unlock, { passive: true });
         window.addEventListener("keydown", unlock, { passive: true });
       });
     }
-  }, [paused, inView]);
+    return () => {
+      active = false;
+      detach();
+    };
+  }, [paused]);
 
   const shutterClick = () => {
     setFlashKey(true);
@@ -290,6 +327,7 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
     e?.stopPropagation();
     const v = vref.current; if (!v) return;
     const next = !v.muted; v.muted = next;
+    userMuted.current = next;
     if (!next) { v.volume = 1; if (v.paused && !userPaused.current) v.play().catch(() => {}); }
     setMuted(next);
   };
@@ -316,6 +354,7 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
   };
 
   const onMove = (e) => {
+    if (lite) return;
     if (gridRef.current && secRef.current) {
       const sr = secRef.current.getBoundingClientRect();
       gridRef.current.style.setProperty("--gx", `${e.clientX - sr.left}px`);
@@ -340,12 +379,12 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
     <section id="home" ref={secRef} data-off={off || undefined} onPointerMove={onMove} onPointerLeave={onLeave} className="relative isolate overflow-hidden pb-12 pt-28 lg:pb-20 lg:pt-36">
       {/* Backdrop: Live scaled Ambient video glow, fine grid, stage beams, and drifting petals */}
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" style={{ maskImage: "linear-gradient(to bottom,black 56%,transparent)", WebkitMaskImage: "linear-gradient(to bottom,black 56%,transparent)" }} aria-hidden="true">
-        {!fail && <Ambient videoRef={vref} active={!off} ms={isLg ? 140 : 220} />}
+        {!fail && showAmbient && <Ambient videoRef={vref} active={!off} ms={140} />}
         <div className="absolute inset-0 bg-gradient-to-b from-[#07080A]/50 via-[#07080A]/60 to-[#07080A]" />
         <div className="absolute inset-0 opacity-[0.08]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.7) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.7) 1px,transparent 1px)", backgroundSize: "56px 56px", maskImage: "radial-gradient(ellipse at 50% 25%,black,transparent 70%)", WebkitMaskImage: "radial-gradient(ellipse at 50% 25%,black,transparent 70%)" }} />
-        <div ref={gridRef} className="absolute inset-0 opacity-70" style={{ backgroundImage: "linear-gradient(rgba(155,180,255,.55) 1px,transparent 1px),linear-gradient(90deg,rgba(155,180,255,.55) 1px,transparent 1px)", backgroundSize: "56px 56px", maskImage: grid, WebkitMaskImage: grid }} />
-        <div className="hz-beam absolute -top-6 left-[18%] h-[70%] w-48 bg-gradient-to-b from-white/12 to-transparent" style={{ clipPath: "polygon(42% 0,58% 0,100% 100%,0 100%)" }} />
-        <div className="hz-beam absolute -top-6 right-[16%] h-[70%] w-48 bg-gradient-to-b from-[#C4A3FF]/20 to-transparent [animation-direction:alternate-reverse]" style={{ clipPath: "polygon(42% 0,58% 0,100% 100%,0 100%)" }} />
+        {!lite && <div ref={gridRef} className="absolute inset-0 opacity-70" style={{ backgroundImage: "linear-gradient(rgba(155,180,255,.55) 1px,transparent 1px),linear-gradient(90deg,rgba(155,180,255,.55) 1px,transparent 1px)", backgroundSize: "56px 56px", maskImage: grid, WebkitMaskImage: grid }} />}
+        {!lite && <div className="hz-beam absolute -top-6 left-[18%] h-[70%] w-48 bg-gradient-to-b from-white/12 to-transparent" style={{ clipPath: "polygon(42% 0,58% 0,100% 100%,0 100%)" }} />}
+        {!lite && <div className="hz-beam absolute -top-6 right-[16%] h-[70%] w-48 bg-gradient-to-b from-[#C4A3FF]/20 to-transparent [animation-direction:alternate-reverse]" style={{ clipPath: "polygon(42% 0,58% 0,100% 100%,0 100%)" }} />}
         <FloatingPetals className="opacity-70" />
       </div>
 
@@ -369,13 +408,13 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
             </div>
           </div>
 
-          <Title off={off} />
+          <Title off={off} lite={lite} />
         </div>
 
-        {/* 2. Bespoke Rangefinder Camera Chassis framing the live teaser video */}
-        <div className="hz-rise relative z-10 mb-6 lg:col-span-7 lg:col-start-6 lg:row-start-2 lg:-mt-2" style={{ animationDelay: ".28s" }}>
+        {/* 2. Bespoke Rangefinder Video Camera Chassis framing the live teaser video */}
+        <div className="hz-rise relative z-10 min-w-0 mb-6 lg:col-span-7 lg:col-start-6 lg:row-start-2 lg:-mt-2" style={{ animationDelay: ".28s" }}>
           <div ref={camWrap} className="will-change-transform">
-            <div ref={tilt} className="relative transition-transform duration-300 ease-out" style={{ transform: "perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg))" }}>
+            <div ref={tilt} className="relative transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ transform: "perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg))" }}>
               {/* Ambient aura behind camera */}
               <div className="hz-pulse pointer-events-none absolute -inset-6 sm:-inset-10" style={{ background: "radial-gradient(60% 60% at 50% 50%,rgba(196,163,255,.36),transparent 70%)" }} aria-hidden="true" />
 
@@ -386,19 +425,16 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                 </span>
               </div>
 
-              {/* Camera Top Plate Hardware (Dials, Hot Shoe, Red-Violet Shutter Release) */}
+              {/* Camera Top Plate Hardware (Dials, Hot Shoe, Glowing Shutter Release) */}
               <div className="relative mx-auto flex h-7 w-[92%] items-end justify-between px-3 sm:px-5" aria-hidden="true">
-                {/* Left ISO Dial */}
                 <div className="flex items-end gap-2">
                   <div className="hz-dial h-5 w-10 rounded-t-md border border-b-0 border-[#C4A3FF]/50 shadow-inner" />
                 </div>
-                {/* Center Hot-Shoe Mount */}
                 <div className="flex flex-col items-center">
                   <div className="flex gap-1 rounded-t-md border border-b-0 border-white/25 bg-[#191628] px-3 py-1">
                     {Array.from({ length: 6 }).map((_, idx) => <span key={idx} className="h-1 w-1 rounded-full bg-[#C4A3FF]/75" />)}
                   </div>
                 </div>
-                {/* Right Shutter Speed Dial & Clickable Crimson-Violet Shutter Button */}
                 <div className="flex items-end gap-3">
                   <div className="hz-dial h-6 w-14 rounded-t-md border border-b-0 border-[#C4A3FF]/55" />
                   <div className="h-4 w-9 rounded-t-md border border-b-0 border-white/25 bg-[#1A162B]" />
@@ -411,16 +447,15 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                 </div>
               </div>
 
-              {/* Main Camera Body Shell */}
-              <div className="relative rounded-[1.7rem] border-2 border-[#E9D5FF]/35 bg-gradient-to-b from-[#17132A] via-[#0E0B1A] to-[#0A0812] p-2.5 shadow-[0_28px_80px_-16px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.2)] sm:p-3.5">
+              {/* Main Glassmorphic Camera Body Shell */}
+              <div className="relative rounded-[1.7rem] border-2 border-[#E9D5FF]/35 bg-gradient-to-b from-[#17132A]/95 via-[#0E0B1A]/95 to-[#0A0812]/95 p-2.5 shadow-[0_28px_80px_-16px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-xl sm:p-3.5">
                 {/* Strap D-ring lugs */}
                 <span className="pointer-events-none absolute -left-2 top-10 h-5 w-2 rounded-l-full border-2 border-r-0 border-[#C4A3FF]/45 sm:-left-2.5 sm:top-12 sm:h-6 sm:w-2.5" aria-hidden="true" />
                 <span className="pointer-events-none absolute -right-2 top-10 h-5 w-2 rounded-r-full border-2 border-l-0 border-[#C4A3FF]/45 sm:-right-2.5 sm:top-12 sm:h-6 sm:w-2.5" aria-hidden="true" />
 
-                {/* Top accent eyebrow trim */}
+                {/* Top accent trim with Optical Viewfinder Port */}
                 <div className="mb-2 flex items-center justify-between px-2">
                   <div className="flex items-center gap-2">
-                    {/* Optical Viewfinder Port */}
                     <div className="grid h-7 w-7 place-items-center rounded-full border border-[#C4A3FF]/45 bg-[#06060B] shadow-inner sm:h-8 sm:w-8" aria-hidden="true">
                       <div className="h-3.5 w-3.5 rounded-sm border border-[#9BB4FF]/60 bg-gradient-to-br from-[#2E1F5E] to-[#07070D]" />
                     </div>
@@ -435,13 +470,13 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                 </div>
 
                 {/* Camera Controls + Center LCD Viewfinder */}
-                <div className="grid grid-cols-[1fr_auto] gap-2.5 sm:grid-cols-[4.5rem_minmax(0,1fr)_4.5rem] sm:items-center sm:gap-3">
+                <div className="grid grid-cols-[1fr_auto] gap-2.5 sm:grid-cols-[4.8rem_minmax(0,1fr)_4.8rem] sm:items-center sm:gap-3">
                   {/* Left Tactile Camera Function Stack */}
                   <div className="order-2 flex items-stretch justify-between gap-1.5 sm:order-1 sm:flex-col sm:gap-2">
                     <button
                       type="button"
                       onClick={toggle}
-                      className="flex flex-1 flex-col items-center justify-center rounded-xl border border-white/20 bg-[#151126] px-2 py-2 text-[9px] font-bold uppercase tracking-wider text-white transition hover:border-[#C4A3FF] hover:bg-[#1E1738] active:scale-95 sm:flex-none"
+                      className="flex flex-1 flex-col items-center justify-center rounded-xl border border-white/20 bg-white/[0.06] px-2 py-2 text-[9px] font-bold uppercase tracking-wider text-white backdrop-blur-md transition duration-300 hover:border-[#C4A3FF] hover:bg-[#1E1738] active:scale-95 sm:flex-none"
                     >
                       <Camera size={12} className="mb-0.5 text-[#C4A3FF]" />
                       {playing ? "PAUSE" : "CAPTURE"}
@@ -449,10 +484,10 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                     <button
                       type="button"
                       onClick={mute}
-                      className={`flex flex-1 flex-col items-center justify-center rounded-xl border px-2 py-2 text-[9px] font-bold uppercase tracking-wider transition active:scale-95 sm:flex-none ${
+                      className={`flex flex-1 flex-col items-center justify-center rounded-xl border px-2 py-2 text-[9px] font-bold uppercase tracking-wider backdrop-blur-md transition duration-300 active:scale-95 sm:flex-none ${
                         muted
-                          ? "border-[#F2A6D0]/70 bg-[#2E1436] text-[#FBCFE8]"
-                          : "border-white/20 bg-[#151126] text-white hover:border-[#C4A3FF]"
+                          ? "border-[#F2A6D0]/70 bg-[#2E1436]/90 text-[#FBCFE8]"
+                          : "border-white/20 bg-white/[0.06] text-white hover:border-[#C4A3FF]"
                       }`}
                     >
                       {muted ? <VolumeX size={12} className="mb-0.5 text-[#F2A6D0]" /> : <Volume2 size={12} className="mb-0.5 text-[#9BB4FF]" />}
@@ -462,7 +497,7 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                       <button
                         type="button"
                         onClick={onTeaser}
-                        className="flex flex-1 flex-col items-center justify-center rounded-xl border border-white/20 bg-[#151126] px-2 py-2 text-[9px] font-bold uppercase tracking-wider text-white transition hover:border-[#C4A3FF] hover:bg-[#1E1738] active:scale-95 sm:flex-none"
+                        className="flex flex-1 flex-col items-center justify-center rounded-xl border border-white/20 bg-white/[0.06] px-2 py-2 text-[9px] font-bold uppercase tracking-wider text-white backdrop-blur-md transition duration-300 hover:border-[#C4A3FF] hover:bg-[#1E1738] active:scale-95 sm:flex-none"
                       >
                         <Maximize2 size={11} className="mb-0.5 text-[#8FD3FF]" />
                         THEATER
@@ -479,11 +514,13 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                           src={videoSrc}
                           loop
                           playsInline
-                          preload="auto"
+                          preload={slowConn ? "metadata" : "auto"}
                           disablePictureInPicture
                           onClick={toggle}
                           onError={() => setFail(true)}
+                          onLoadedMetadata={onTime}
                           onWaiting={() => setBuffering(true)}
+                          onCanPlay={() => setBuffering(false)}
                           onPlaying={() => { setBuffering(false); setPlaying(true); }}
                           onPlay={() => setPlaying(true)}
                           onPause={() => setPlaying(false)}
@@ -503,10 +540,8 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                       <span className="pointer-events-none absolute bottom-2 left-2 h-3 w-3 border-b border-l border-white/60" aria-hidden="true" />
                       <span className="pointer-events-none absolute bottom-2 right-2 h-3 w-3 border-b border-r border-white/60" aria-hidden="true" />
 
-                      {/* Brief optical shutter flash when clicking capture/shutter */}
                       {flashKey && <span className="pointer-events-none absolute inset-0 bg-white/35 transition-opacity" aria-hidden="true" />}
 
-                      {/* Live Viewfinder HUD tag */}
                       <span
                         className="pointer-events-none absolute left-3.5 top-3 inline-flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white backdrop-blur-sm"
                         style={{ fontFamily: "'JetBrains Mono', monospace" }}
@@ -565,19 +600,19 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                     </div>
                   </div>
 
-                  {/* Right Tactile 4-Way D-Pad Control Wheel — visible on mobile & desktop */}
+                  {/* Right Tactile 4-Way D-Pad Control Wheel */}
                   <div className="order-3 flex flex-col items-center justify-center gap-1 sm:gap-2">
-                    <div className="relative grid h-14 w-14 place-items-center rounded-full border border-white/20 bg-[#151126] shadow-inner sm:h-16 sm:w-16">
-                      <button type="button" onClick={onTeaser} aria-label="Expand video" className="absolute top-0.5 text-zinc-400 hover:text-white sm:top-1">
+                    <div className="relative grid h-14 w-14 place-items-center rounded-full border border-white/20 bg-white/[0.06] shadow-inner backdrop-blur-md sm:h-16 sm:w-16">
+                      <button type="button" onClick={onTeaser} aria-label="Expand video" className="absolute top-0.5 text-zinc-300 hover:text-white sm:top-1">
                         <ChevronUp size={11} />
                       </button>
-                      <button type="button" onClick={mute} aria-label="Toggle mute" className="absolute bottom-0.5 text-zinc-400 hover:text-white sm:bottom-1">
+                      <button type="button" onClick={mute} aria-label="Toggle mute" className="absolute bottom-0.5 text-zinc-300 hover:text-white sm:bottom-1">
                         <ChevronDown size={11} />
                       </button>
-                      <button type="button" onClick={() => skipBy(-5)} aria-label="Rewind 5 seconds" className="absolute left-0.5 text-zinc-400 hover:text-white sm:left-1">
+                      <button type="button" onClick={() => skipBy(-5)} aria-label="Rewind 5 seconds" className="absolute left-0.5 text-zinc-300 hover:text-white sm:left-1">
                         <ChevronLeft size={11} />
                       </button>
-                      <button type="button" onClick={() => skipBy(5)} aria-label="Forward 5 seconds" className="absolute right-0.5 text-zinc-400 hover:text-white sm:right-1">
+                      <button type="button" onClick={() => skipBy(5)} aria-label="Forward 5 seconds" className="absolute right-0.5 text-zinc-300 hover:text-white sm:right-1">
                         <ChevronRight size={11} />
                       </button>
                       <button
@@ -589,17 +624,17 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                         {playing ? <Pause size={9} /> : <Play size={9} className="ml-0.5" />}
                       </button>
                     </div>
-                    <span className="hidden text-[8px] uppercase tracking-[0.2em] text-zinc-500 sm:block" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
+                    <span className="hidden text-[8px] uppercase tracking-[0.2em] text-zinc-400 sm:block" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
                       ±5s · MENU
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Glossy stage floor reflection beneath camera */}
-              {!fail && <Reflection videoRef={vref} active={!off} ms={isLg ? 140 : 220} />}
+              {/* Glossy stage floor reflection beneath camera (desktop high-tier only) */}
+              {!fail && showAmbient && <Reflection videoRef={vref} active={!off} ms={140} />}
 
-              {/* Rotating Official Seal tucked cleanly at camera top-right (visible mobile + desktop) */}
+              {/* Rotating Official Seal tucked cleanly at camera top-right */}
               <div className="absolute -right-1 top-3 z-20 h-16 w-16 sm:-right-5 sm:-top-3 sm:h-24 sm:w-24" aria-hidden="true">
                 <div className="absolute inset-1 rounded-full border border-white/15 bg-[#0B0C12]/90" />
                 <svg viewBox="0 0 120 120" className="hz-spin absolute inset-0 h-full w-full">

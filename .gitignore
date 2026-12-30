@@ -27,3 +27,4 @@ dist-ssr
 server/.env
 server/data
 server/node_modules
+server/instance

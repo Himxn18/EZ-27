@@ -6,7 +6,7 @@ import { Sun, Moon } from "lucide-react";
 const KEY = "ez-theme";
 const CSS = `html{transition:filter .5s ease}
 html[data-theme="light"]{filter:invert(1) hue-rotate(180deg)}
-html[data-theme="light"] img,html[data-theme="light"] video,html[data-theme="light"] canvas{filter:invert(1) hue-rotate(180deg)}
+html[data-theme="light"] img,html[data-theme="light"] video,html[data-theme="light"] canvas,html[data-theme="light"] iframe{filter:invert(1) hue-rotate(180deg)}
 @media (prefers-reduced-motion:reduce){html{transition:none}}`;
 
 export default function ThemeToggle() {

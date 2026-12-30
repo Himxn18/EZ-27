@@ -1,0 +1,65 @@
+services:
+  - type: web
+    name: esplendidez27-api
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm run db:migrate && npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SITE_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 8h
+      - key: PAYEE_UPI_ID
+        sync: false
+      - key: PAYEE_NAME
+        value: ESPLENDIDEZ 27
+      - key: MIN_UTR_SUBMIT_DELAY_SECONDS
+        value: "10"
+      - key: FEST_NAME
+        value: ESPLENDIDEZ '27
+      - key: FEST_DATES
+        value: 21-23 Jan, 2027
+      - key: FEST_VENUE
+        value: Department of Engineering & Technology, USTM
+      - key: MAIL_PROVIDER
+        value: smtp
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ORGANISER_ALERT_EMAILS
+        sync: false
+      - key: HALL_TICKET_DIR
+        value: instance/tickets
+      - key: SEED_ADMIN_NAME
+        value: Super Admin
+      - key: SEED_ADMIN_USERNAME
+        value: organiser
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
