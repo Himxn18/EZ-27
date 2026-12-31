@@ -13,5 +13,17 @@ export function createCaptchaRouter({ captchaService, rateLimiters }) {
     }),
   );
 
+  router.post(
+    '/verify',
+    rateLimiters.generalApiLimiter,
+    asyncHandler(async (req, res) => {
+      const result = await captchaService.verifyPreview({
+        captchaId: req.body?.captcha_id,
+        captchaAnswer: req.body?.captcha_answer,
+      });
+      res.status(200).json(result);
+    }),
+  );
+
   return router;
 }

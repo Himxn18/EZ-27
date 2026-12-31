@@ -63,20 +63,52 @@ const DUMMY_UTRS = new Set(["123456789012", "012345678901", "987654321098", "123
 const isDummyUtr = (utr) => /^(\d)\1{11}$/.test(utr) || DUMMY_UTRS.has(utr);
 
 function CaptchaField({ challenge, answer, onAnswerChange, onRefresh, disabled = false }) {
+  const [status, setStatus] = useState({ id: null, ok: false, msg: "", checking: false });
+  const isVerified = Boolean(challenge?.captcha_id && status.id === challenge.captcha_id && status.ok);
+  const inlineErr = challenge?.captcha_id && status.id === challenge.captcha_id ? status.msg : "";
+
+  const handleChange = (val) => {
+    if (status.id || status.msg || status.ok) {
+      setStatus({ id: null, ok: false, msg: "", checking: false });
+    }
+    onAnswerChange(val);
+  };
+
+  const handleVerify = async () => {
+    if (disabled || status.checking || !challenge?.captcha_id) return;
+    const clean = String(answer || "").trim();
+    if (!clean) {
+      return setStatus({ id: challenge.captcha_id, ok: false, msg: "Enter the 5-character code first.", checking: false });
+    }
+    setStatus({ id: challenge.captcha_id, ok: false, msg: "", checking: true });
+    try {
+      await api("captcha/verify", {
+        body: { captcha_id: challenge.captcha_id, captcha_answer: clean },
+      });
+      setStatus({ id: challenge.captcha_id, ok: true, msg: "", checking: false });
+    } catch (x) {
+      setStatus({ id: null, ok: false, msg: x.message || "Incorrect verification code.", checking: false });
+      onRefresh();
+    }
+  };
+
   return (
     <div className="rounded-xl border border-white/15 bg-[#12141C] p-3 space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
         <span>Human Verification (CAPTCHA)</span>
         <button
           type="button"
-          onClick={onRefresh}
-          disabled={disabled}
+          onClick={() => {
+            setStatus({ id: null, ok: false, msg: "", checking: false });
+            onRefresh();
+          }}
+          disabled={disabled || status.checking}
           className="text-[#C4A3FF] underline hover:text-white disabled:opacity-50"
         >
           ↻ New code
         </button>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         {challenge?.image_data_url ? (
           <img
             src={challenge.image_data_url}
@@ -90,16 +122,38 @@ function CaptchaField({ challenge, answer, onAnswerChange, onRefresh, disabled =
         )}
         <input
           type="text"
-          required
           maxLength={8}
           autoComplete="off"
           value={answer}
-          onChange={(e) => onAnswerChange(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+          onChange={(e) => handleChange(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
           placeholder="Enter 5-char code"
           aria-label="Enter security verification code"
-          className={`${input} flex-1 min-w-36 font-mono uppercase tracking-widest`}
+          className={`${input} flex-1 min-w-32 font-mono uppercase tracking-widest`}
         />
+        {isVerified ? (
+          <span className="inline-flex shrink-0 items-center rounded-xl border border-emerald-400/40 bg-emerald-400/15 px-3 py-2 text-xs font-semibold text-emerald-300">
+            ✓ Verified
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={handleVerify}
+            disabled={disabled || status.checking || !challenge?.captcha_id}
+            className={`${btnGhost} shrink-0 px-4 py-2.5 text-xs`}
+          >
+            {status.checking ? "Checking…" : "Verify"}
+          </button>
+        )}
       </div>
+      {inlineErr ? (
+        <p className="text-[11px] text-rose-300">{inlineErr}</p>
+      ) : (
+        <p className="text-[11px] text-zinc-500">
+          {isVerified
+            ? "Security code verified — complete the form below to submit."
+            : "Click Verify to confirm the code, or submit directly below."}
+        </p>
+      )}
     </div>
   );
 }
@@ -259,20 +313,22 @@ export function RegisterHost() {
             onRefresh={loadRegCaptcha}
             disabled={busy}
           />
-          {err && <p role="alert" className="text-sm text-rose-300">{err}</p>}
+          {err && !(showPaymentPanel && qrSession && paymentStepUnlocked) && (
+          <p role="alert" className="text-sm text-rose-300">{err}</p>
+        )}
           <div className="flex flex-col gap-3 sm:flex-row">
             <button type="button" className={btnGhost} disabled={busy} onClick={() => setDraft(null)}>Back to edit</button>
             <button
               type="button"
               className={`${btn} flex-1`}
-              disabled={busy || !regCaptcha?.captcha_id || !regCaptchaAns.trim()}
+              disabled={busy}
               onClick={confirmAndPay}
             >
               {busy
                 ? "Creating registration…"
                 : total > 0
-                ? `Proceed to pay ₹${total}`
-                : "Complete Free Registration"}
+                ? `Verify & Proceed to Pay ₹${total}`
+                : "Verify & Complete Free Registration"}
             </button>
           </div>
         </div>
@@ -674,7 +730,7 @@ export function Status() {
                     </div>
                   </>
                 ) : (
-                  <form onSubmit={submitUtr} className="grid gap-3 border-t border-white/10 pt-3 sm:grid-cols-2">
+                  <form onSubmit={submitUtr} noValidate className="grid gap-3 border-t border-white/10 pt-3 sm:grid-cols-2">
                     <div className="sm:col-span-2 flex items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-emerald-300">
                         Step 2: Submit Verified Transfer Proof (Ref {qrSession.payment_reference})
@@ -691,29 +747,58 @@ export function Status() {
                       12-Digit UPI UTR / Reference No.
                       <input
                         name="utr"
-                        required
                         inputMode="numeric"
                         maxLength={12}
-                        pattern="\d{12}"
                         value={utrInput}
-                        onChange={(e) => setUtrInput(e.target.value.replace(/\D/g, "").slice(0, 12))}
+                        onChange={(e) => { setErr(""); setUtrInput(e.target.value.replace(/\D/g, "").slice(0, 12)); }}
                         placeholder="Enter 12-digit UTR number"
                         className={`${input} mt-1 font-mono`}
                       />
+                      {utrInput && utrInput.length !== 12 && (
+                        <span className="mt-1 block text-[11px] text-amber-300">
+                          Enter all 12 digits ({utrInput.length}/12)
+                        </span>
+                      )}
+                      {utrInput.length === 12 && isDummyUtr(utrInput) && (
+                        <span className="mt-1 block text-[11px] text-rose-300">
+                          Dummy UTR patterns are blocked.
+                        </span>
+                      )}
+                      {utrInput.length === 12 && !isDummyUtr(utrInput) && (
+                        <span className="mt-1 block text-[11px] text-emerald-300">
+                          ✓ 12-digit UTR format valid
+                        </span>
+                      )}
                     </label>
                     <label className="block text-xs text-zinc-400">
                       Confirm Paid Amount (₹)
                       <input
                         name="submitted_amount"
                         type="number"
-                        required
                         min={1}
                         step="1"
                         value={confirmAmount}
-                        onChange={(e) => setConfirmAmount(e.target.value)}
+                        onChange={(e) => { setErr(""); setConfirmAmount(e.target.value); }}
                         placeholder={`Type ${qrSession.expected_amount}`}
-                        className={`${input} mt-1 font-mono`}
+                        className={`${input} mt-1 font-mono ${
+                          confirmAmount !== "" && Number(confirmAmount) !== Number(qrSession.expected_amount)
+                            ? "border-rose-400/70"
+                            : ""
+                        }`}
                       />
+                      {confirmAmount !== "" && Number(confirmAmount) !== Number(qrSession.expected_amount) ? (
+                        <span className="mt-1 block text-[11px] text-rose-300">
+                          Must match exact fee ₹{qrSession.expected_amount} (entered ₹{confirmAmount})
+                        </span>
+                      ) : Number(confirmAmount) === Number(qrSession.expected_amount) ? (
+                        <span className="mt-1 block text-[11px] text-emerald-300">
+                          ✓ Matches exact fee ₹{qrSession.expected_amount}
+                        </span>
+                      ) : (
+                        <span className="mt-1 block text-[11px] text-zinc-500">
+                          Enter exact fee: ₹{qrSession.expected_amount}
+                        </span>
+                      )}
                     </label>
                     <label className="block text-xs text-zinc-400">
                       UPI App Used
@@ -733,7 +818,6 @@ export function Status() {
                       <input
                         name="transaction_date"
                         type="date"
-                        required
                         max={todayIsoIst()}
                         value={txDate}
                         onChange={(e) => setTxDate(e.target.value)}
@@ -744,7 +828,7 @@ export function Status() {
                       <CaptchaField
                         challenge={utrCaptcha}
                         answer={utrCaptchaAns}
-                        onAnswerChange={setUtrCaptchaAns}
+                        onAnswerChange={(v) => { setErr(""); setUtrCaptchaAns(v); }}
                         onRefresh={loadUtrCaptcha}
                         disabled={busy}
                       />
@@ -753,7 +837,7 @@ export function Status() {
                       <input
                         type="checkbox"
                         checked={declarationChecked}
-                        onChange={(e) => setDeclarationChecked(e.target.checked)}
+                        onChange={(e) => { setErr(""); setDeclarationChecked(e.target.checked); }}
                         className="mt-0.5 h-4 w-4 accent-[#C4A3FF]"
                       />
                       <span>
@@ -761,19 +845,18 @@ export function Status() {
                         <b className="font-mono">{id}</b>. Submitting a fake UTR or pasting one UTR across two events will invalidate checkout and trigger rejection.
                       </span>
                     </label>
+                    {err && (
+                      <p role="alert" className="sm:col-span-2 rounded-xl border border-rose-400/35 bg-rose-400/10 px-3 py-2 text-xs text-rose-200">
+                        {err}
+                      </p>
+                    )}
                     <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
                       <button
                         type="submit"
                         className={btn}
-                        disabled={
-                          busy ||
-                          utrInput.length !== 12 ||
-                          Number(confirmAmount) !== Number(qrSession.expected_amount) ||
-                          !declarationChecked ||
-                          !utrCaptchaAns.trim()
-                        }
+                        disabled={busy}
                       >
-                        {busy ? "Locking Checkout & Submitting…" : "Complete Checkout & Submit UTR"}
+                        {busy ? "Verifying & Locking Checkout…" : "Verify & Complete Checkout"}
                       </button>
                     </div>
                   </form>
@@ -817,7 +900,9 @@ export function Status() {
           </>
         )}
 
-        {err && <p role="alert" className="text-sm text-rose-300">{err}</p>}
+        {err && !(showPaymentPanel && qrSession && paymentStepUnlocked) && (
+          <p role="alert" className="text-sm text-rose-300">{err}</p>
+        )}
         <p className="text-xs text-zinc-500 print:hidden">Bookmark this page to view your Hall Ticket anytime. Help: esplendidez27@gmail.com</p>
         <a href="/" className="inline-block text-sm underline print:hidden">Back to the festival site</a>
       </div>

@@ -528,8 +528,19 @@ test('Multi-event same user, cross-event duplicate UTR blocking, QR invalidation
     });
     assert.equal(wrongCapSubmit.status, 400);
 
+    // Pre-verify endpoint rejects wrong guesses and preserves single-use replay protection
+    const preBad = await call('GET', 'captcha/challenge');
+    const preBadRes = await call('POST', 'captcha/verify', {
+      captcha_id: preBad.body.captcha_id,
+      captcha_answer: 'WRONG',
+    });
+    assert.equal(preBadRes.status, 400);
+
     // Single user CAN register for two DIFFERENT events using same email + phone!
     const cap1 = await solveCaptcha();
+    const preGoodRes = await call('POST', 'captcha/verify', cap1);
+    assert.equal(preGoodRes.status, 200);
+    assert.equal(preGoodRes.body.verified, true);
     const regEvent1 = await call('POST', 'registrations', {
       event_id: 23, // Chess
       full_name: 'Himan Kashyap',

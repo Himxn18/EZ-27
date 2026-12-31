@@ -121,9 +121,43 @@ export function createCaptchaService({ config, cacheService, forceEnable = false
     return true;
   }
 
+  /**
+   * Pre-verify CAPTCHA for immediate UI confirmation without removing single-use protection:
+   * a wrong guess consumes/invalidates the challenge immediately so brute-force is blocked,
+   * while a valid check retains the token briefly for final submit consumption.
+   */
+  async function verifyPreview({ captchaId, captchaAnswer }) {
+    const cleanId = sanitizeTextInput(captchaId);
+    const cleanAnswer = sanitizeTextInput(captchaAnswer).replace(/\s+/g, '').toUpperCase();
+
+    if (!cleanId || !cleanAnswer) {
+      throw new AppError(400, 'Please enter the security verification code shown in the image.');
+    }
+
+    const key = `${CHALLENGE_KEY_PREFIX}${cleanId}`;
+    const stored = await cacheService.consumeOnce(key);
+    if (!stored || !stored.answerHash) {
+      throw new AppError(400, 'Security verification code expired or already used. Please solve the new code.');
+    }
+
+    const candidateHash = hashAnswer(cleanAnswer, config.captchaSecret);
+    if (!timingSafeEqualStr(candidateHash, stored.answerHash)) {
+      throw new AppError(400, 'Incorrect verification code. Please try the refreshed code.');
+    }
+
+    await cacheService.setJson(
+      key,
+      { answerHash: stored.answerHash, createdAt: stored.createdAt, preVerified: true },
+      DEFAULT_CAPTCHA_TTL_SECONDS,
+    );
+
+    return { ok: true, verified: true, captcha_id: cleanId };
+  }
+
   return {
     isRequired,
     issueChallenge,
+    verifyPreview,
     verifyAndConsume,
   };
 }
