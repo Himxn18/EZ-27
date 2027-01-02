@@ -1663,23 +1663,77 @@ const HERITAGE_MILESTONES = [
   },
 ];
 
+const SPONSOR_BUNDLED_LOGOS = import.meta.glob("./assets/sponsors/*.{png,jpg,jpeg,webp,svg}", {
+  eager: true,
+  import: "default",
+});
+
+function resolveSponsorLogo(slug, explicitLogo) {
+  if (explicitLogo) return explicitLogo;
+  for (const [filePath, url] of Object.entries(SPONSOR_BUNDLED_LOGOS)) {
+    const base = filePath.split("/").pop()?.replace(/\.[^/.]+$/, "").toLowerCase();
+    if (base === slug) return url;
+  }
+  return "";
+}
+
 const LEGACY_PARTNERS = [
-  { name: "Meghalaya Tourism", role: "State Tourism Partner", cat: "Media & State", accent: "#34D399", short: "MEGHALAYA TOURISM", badgeBg: "from-emerald-500/20 to-sky-500/15", badgeText: "text-emerald-200" },
-  { name: "vivo", role: "Smartphone Partner", cat: "Tech & Gaming", accent: "#60A5FA", short: "vivo", badgeBg: "from-blue-500/25 to-indigo-500/15", badgeText: "text-blue-200 font-bold tracking-wider lowercase text-xl" },
-  { name: "CAMPA", role: "Beverage Partner", cat: "Food & Vibe", accent: "#F43F5E", short: "CAMPA", badgeBg: "from-rose-500/25 to-fuchsia-500/15", badgeText: "text-rose-200 italic font-extrabold tracking-wide text-lg" },
-  { name: "KTM", role: "Motorsport Partner", cat: "Auto & Racing", accent: "#FB923C", short: "KTM", badgeBg: "from-orange-500/25 to-amber-500/15", badgeText: "text-orange-200 italic font-black tracking-tighter text-xl" },
-  { name: "KRAFTON", role: "Gaming & Esports Partner", cat: "Tech & Gaming", accent: "#C4A3FF", short: "KRAFTON", badgeBg: "from-violet-500/25 to-indigo-500/15", badgeText: "text-zinc-100 font-extrabold tracking-[0.18em]" },
-  { name: "Amul", role: "Refreshment Partner", cat: "Food & Vibe", accent: "#EF4444", short: "Amul", badgeBg: "from-red-500/25 to-rose-500/15", badgeText: "text-red-200 font-serif italic font-bold text-xl" },
-  { name: "Radio Gup-Shup 94.3 FM", role: "Radio Partner", cat: "Media & State", accent: "#FACC15", short: "94.3 FM GUP-SHUP", badgeBg: "from-amber-500/25 to-red-500/15", badgeText: "text-amber-200 font-bold tracking-tight" },
-  { name: "Bhaskar's Gallery", role: "Lifestyle Partner", cat: "Media & State", accent: "#F97316", short: "Bhaskar's Gallery", badgeBg: "from-orange-500/20 to-yellow-500/15", badgeText: "text-orange-200 font-semibold" },
-  { name: "Digital Panda", role: "Creative Media Partner", cat: "Tech & Gaming", accent: "#93C5FD", short: "DIGITAL PANDA", badgeBg: "from-sky-500/20 to-blue-600/15", badgeText: "text-sky-200 font-bold tracking-wide" },
-  { name: "TRIUMPH", role: "Legacy Motorcycle Partner", cat: "Auto & Racing", accent: "#E4E4E7", short: "TRIUMPH", badgeBg: "from-zinc-400/20 to-zinc-600/15", badgeText: "text-white font-bold tracking-[0.18em]" },
-  { name: "KEEWAY", role: "Mobility Showcase", cat: "Auto & Racing", accent: "#A78BFA", short: "KEEWAY", badgeBg: "from-purple-500/20 to-slate-500/15", badgeText: "text-zinc-100 italic font-extrabold tracking-widest" },
-  { name: "Benelli", role: "Superbike Showcase", cat: "Auto & Racing", accent: "#86EFAC", short: "Benelli", badgeBg: "from-emerald-500/20 to-zinc-600/15", badgeText: "text-emerald-100 italic font-bold text-lg" },
-  { name: "BREAK", role: "The Center of Good Energy", cat: "Food & Vibe", accent: "#FDBA74", short: "BREAK · Good Energy", badgeBg: "from-amber-500/20 to-emerald-500/15", badgeText: "text-amber-100 font-extrabold tracking-wider" },
+  { slug: "meghalaya-tourism", name: "Meghalaya Tourism", role: "State Tourism Partner", cat: "Media & State", accent: "#34D399", short: "MEGHALAYA TOURISM", icon: Building2, tone: "glass" },
+  { slug: "vivo", name: "vivo", role: "Smartphone Partner", cat: "Tech & Gaming", accent: "#60A5FA", short: "vivo", icon: Zap, tone: "glass" },
+  { slug: "campa", name: "CAMPA", role: "Beverage Partner", cat: "Food & Vibe", accent: "#F43F5E", short: "CAMPA", icon: Flame, tone: "glass" },
+  { slug: "ktm", name: "KTM", role: "Motorsport Partner", cat: "Auto & Racing", accent: "#FB923C", short: "KTM", icon: Car, tone: "glass" },
+  { slug: "krafton", name: "KRAFTON", role: "Gaming & Esports Partner", cat: "Tech & Gaming", accent: "#C4A3FF", short: "KRAFTON", icon: Gamepad2, tone: "glass" },
+  { slug: "amul", name: "Amul", role: "Refreshment Partner", cat: "Food & Vibe", accent: "#EF4444", short: "Amul", icon: Sparkles, tone: "glass" },
+  { slug: "radio-gup-shup", name: "Radio Gup-Shup 94.3 FM", role: "Radio Partner", cat: "Media & State", accent: "#FACC15", short: "94.3 GUP-SHUP", icon: Mic, tone: "glass" },
+  { slug: "bhaskars-gallery", name: "Bhaskar's Gallery", role: "Lifestyle Partner", cat: "Media & State", accent: "#F97316", short: "BHASKAR'S", icon: Crown, tone: "glass" },
+  { slug: "digital-panda", name: "Digital Panda", role: "Creative Media Partner", cat: "Tech & Gaming", accent: "#93C5FD", short: "DIGITAL PANDA", icon: Cpu, tone: "glass" },
+  { slug: "triumph", name: "TRIUMPH", role: "Legacy Motorcycle Partner", cat: "Auto & Racing", accent: "#E4E4E7", short: "TRIUMPH", icon: Trophy, tone: "glass" },
+  { slug: "keeway", name: "KEEWAY", role: "Mobility Showcase", cat: "Auto & Racing", accent: "#A78BFA", short: "KEEWAY", icon: Car, tone: "glass" },
+  { slug: "benelli", name: "Benelli", role: "Superbike Showcase", cat: "Auto & Racing", accent: "#86EFAC", short: "Benelli", icon: Medal, tone: "glass" },
+  { slug: "break", name: "BREAK", role: "The Center of Good Energy", cat: "Food & Vibe", accent: "#FDBA74", short: "BREAK ENERGY", icon: Zap, tone: "glass" },
 ];
 
 const PARTNER_FILTERS = ["All", "Auto & Racing", "Tech & Gaming", "Media & State", "Food & Vibe"];
+
+function PartnerLogoFrame({ p }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const logoUrl = resolveSponsorLogo(p.slug, p.logo);
+  const Icon = p.icon || Star;
+  const lightSurface = p.tone === "light";
+
+  return (
+    <div
+      className={`flex h-16 w-full items-center justify-center overflow-hidden rounded-xl border px-3 py-2 sm:h-20 sm:px-4 sm:py-2.5 ${
+        lightSurface
+          ? "border-[#D4B475]/45 bg-[#FAF7F0] text-[#0B1024]"
+          : "border-white/10 bg-[#0B1024]/75 text-white"
+      }`}
+    >
+      {logoUrl && !imgFailed ? (
+        <img
+          src={logoUrl}
+          alt={`${p.name} logo`}
+          loading="lazy"
+          decoding="async"
+          onError={() => setImgFailed(true)}
+          className="h-auto max-h-full w-auto max-w-full object-contain object-center transition-transform duration-300 group-hover:scale-105"
+        />
+      ) : (
+        <div className="flex min-w-0 items-center justify-center gap-2">
+          <span
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04]"
+            style={{ color: p.accent }}
+          >
+            <Icon size={15} />
+          </span>
+          <span className="truncate text-xs font-bold tracking-[0.1em] text-zinc-100 sm:text-sm">
+            {p.short}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function TrustedPartnersSection({ sectionClass }) {
   const [catFilter, setCatFilter] = useState("All");
@@ -1709,10 +1763,10 @@ function TrustedPartnersSection({ sectionClass }) {
               key={cat}
               type="button"
               onClick={() => setCatFilter(cat)}
-              className={`rounded-full border px-4 py-1.5 text-xs font-medium transition-all duration-300 ${
+              className={`ez-btn rounded-full border px-4 py-1.5 text-xs font-medium ${
                 active
-                  ? "border-transparent bg-gradient-to-r from-[#B9C6FF] via-[#B4A4FF] to-[#E9A8D6] text-[#0B0B1A] shadow-[0_6px_22px_-6px_rgba(196,163,255,0.65)]"
-                  : "border-white/15 bg-white/[0.03] text-zinc-300 backdrop-blur-md hover:border-[#C4A3FF]/50 hover:text-white"
+                  ? "border-[#FF6B2B]/70 bg-gradient-to-r from-[#6D3DF2]/85 to-[#FF6B2B]/80 text-white shadow-[0_8px_24px_-8px_rgba(255,107,43,0.65)]"
+                  : "border-white/15 bg-[#0B1024]/70 text-zinc-300 backdrop-blur-md hover:border-[#C4A3FF]/50 hover:text-white"
               }`}
             >
               {cat === "All" ? `All (${LEGACY_PARTNERS.length})` : cat}
@@ -1721,24 +1775,21 @@ function TrustedPartnersSection({ sectionClass }) {
         })}
       </div>
 
-      {/* Partner Glass Grid */}
-      <div className="mt-7 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 [&>*]:min-w-0">
-        {visible.map((p, idx) => (
+      {/* Symmetrical Zero-Crop Sponsor Grid (2-col Mobile -> 3-col Tablet -> 4-col Desktop) */}
+      <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 [&>*]:min-w-0">
+        {visible.map((p) => (
           <div
             key={p.name}
-            style={{ "--i": idx }}
-            className="group relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.12] bg-white/[0.035] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-[#C4A3FF]/45 hover:bg-white/[0.07] sm:p-5"
+            className="ez-glass group relative flex h-full min-w-0 flex-col justify-between overflow-hidden rounded-2xl p-3.5 transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-[#C4A3FF]/50 sm:p-5"
           >
             <span
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-6 top-0 h-px opacity-0 transition-opacity duration-500 group-hover:opacity-100"
               style={{ background: `linear-gradient(90deg, transparent, ${p.accent}, transparent)` }}
             />
-            <div className={`flex min-h-[3.6rem] items-center justify-center rounded-xl border border-white/10 bg-gradient-to-br px-3 py-2 text-center ${p.badgeBg}`}>
-              <span className={`truncate text-sm sm:text-base ${p.badgeText}`}>{p.short}</span>
-            </div>
+            <PartnerLogoFrame p={p} />
             <div className="mt-3 min-w-0">
-              <p className="truncate text-sm font-semibold text-white">{p.name}</p>
+              <p className="truncate text-xs font-semibold text-white sm:text-sm">{p.name}</p>
               <p className="truncate text-[11px] text-zinc-400">{p.role}</p>
             </div>
           </div>
@@ -1746,7 +1797,7 @@ function TrustedPartnersSection({ sectionClass }) {
       </div>
 
       {/* Smooth Continuous Legacy Marquee Ribbon */}
-      <div className="mt-8 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.02] py-3 backdrop-blur-md" aria-hidden="true">
+      <div className="mt-8 overflow-hidden rounded-2xl border border-white/10 bg-[#0B1024]/60 py-3 backdrop-blur-md" aria-hidden="true">
         <div className="marq flex w-max items-center gap-8 whitespace-nowrap text-xs font-medium uppercase tracking-[0.2em] text-zinc-400">
           {[0, 1].map((loop) =>
             LEGACY_PARTNERS.map((p) => (
@@ -1759,7 +1810,7 @@ function TrustedPartnersSection({ sectionClass }) {
         </div>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4 backdrop-blur-xl">
+      <div className="ez-glass mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-4">
         <p className="text-xs text-zinc-300 sm:text-sm">
           Interested in partnering with <b className="text-white">ESPLENDIDEZ &apos;27</b> at USTM?
         </p>
