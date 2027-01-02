@@ -298,6 +298,20 @@ test('Phase 4 registration endpoints enforce fees, team size, duplicates, free c
     HALL_TICKET_DIR: path.join(tmpDir, 'tickets'),
   });
   const pool = createInMemoryPgPool();
+  pool.state.events.set(999, {
+    id: 999,
+    event_code: 'TEST-99',
+    event_name: 'Test Payment Check',
+    event_category: 'General',
+    event_description: 'Test-only fixture event',
+    registration_fee: 1,
+    group_fee: 0,
+    per_member: false,
+    registration_type: 'individual',
+    min_team_size: 1,
+    maximum_team_size: 1,
+    registration_status: 'OPEN',
+  });
   const adminId = crypto.randomUUID();
   pool.state.admins.set(adminId, {
     id: adminId,
@@ -419,9 +433,9 @@ test('Phase 4 registration endpoints enforce fees, team size, duplicates, free c
     assert.equal(freeRes.body.payment.payment_method, 'FREE_ENTRY');
     assert.match(freeRes.body.hall_ticket_number, /^EZ27-R\d{5}$/);
 
-    // 7. Test event (ID 29) sets is_test = true and server fee = ₹1
+    // 7. Test-named event sets is_test = true and computes fee dynamically
     const testRes = await post('registrations', {
-      event_id: 29,
+      event_id: 999,
       full_name: 'Tester',
       email: 'tester@test.in',
       phone_number: '9876543213',

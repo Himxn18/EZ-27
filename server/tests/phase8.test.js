@@ -500,7 +500,7 @@ test('Phase 8 admin dashboard KPIs, paginated filters, CSV export, event CRUD, a
     ).body;
     const formulaTestReg = (
       await call('POST', 'registrations', {
-        event_id: 29, // TEST-01 ₹1
+        event_id: 16,
         full_name: '=SUM(A1)',
         email: 'test@test.in',
         phone_number: '9876541003',
@@ -511,11 +511,11 @@ test('Phase 8 admin dashboard KPIs, paginated filters, CSV export, event CRUD, a
     // 1. Dashboard KPIs & event stats
     const dash = await call('GET', 'admin/dashboard', undefined, superToken);
     assert.equal(dash.status, 200);
-    assert.equal(dash.body.stats.total_live_registrations, 2);
+    assert.equal(dash.body.stats.total_live_registrations, 3);
     assert.equal(dash.body.stats.confirmed_registrations, 1);
-    assert.equal(dash.body.stats.pending_payments, 1);
-    assert.equal(dash.body.stats.test_registrations, 1);
-    assert.equal(dash.body.stats.total_expected_collection, 300);
+    assert.equal(dash.body.stats.pending_payments, 2);
+    assert.equal(dash.body.stats.test_registrations, 0);
+    assert.equal(dash.body.stats.total_expected_collection, 600);
 
     // 2. Paginated / filterable registrations + detail timeline
     const page1 = await call('GET', 'admin/registrations?page=1&limit=2', undefined, superToken);

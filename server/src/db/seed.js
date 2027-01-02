@@ -2,7 +2,7 @@ import { FEST_EVENTS_CATALOG } from '../config/eventsCatalog.js';
 import { ADMIN_ROLES, hashPassword } from '../utils/security.js';
 import { withTransaction } from './pool.js';
 
-const RETIRED_EVENT_IDS = [2, 3, 7, 14, 15, 22];
+const RETIRED_EVENT_IDS = [2, 3, 7, 14, 15, 22, 29];
 
 export async function seedEvents(pool) {
   return withTransaction(pool, async (client) => {

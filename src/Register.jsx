@@ -276,8 +276,6 @@ export function RegisterHost() {
     if (window.__ezPendingReg) {
       open({ detail: window.__ezPendingReg });
       window.__ezPendingReg = null;
-    } else if (new URLSearchParams(location.search).has("test")) {
-      open({ detail: 29 });
     }
     return () => {
       window.__ezRegReady = false;
@@ -436,11 +434,6 @@ export function RegisterHost() {
           <div className="flex justify-between gap-3 sm:col-span-2">
             <div>
               <h2 className="text-xl font-semibold text-white">Register for {ev?.name || "event"}</h2>
-              {ev?.id === 29 && (
-                <p className="mt-1 inline-block rounded-full border border-amber-400/40 bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
-                  TEST MODE — ₹1 real payment, email &amp; Hall Ticket test (tagged TEST in Admin)
-                </p>
-              )}
             </div>
             <button type="button" onClick={() => setId(null)} aria-label="Close">✕</button>
           </div>

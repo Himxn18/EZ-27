@@ -24,7 +24,6 @@ const EVENT_TAGLINES_BY_ID = {
   26: "From sharp inquiry to scalable engineering grounded in purpose.",
   27: "Steady tracing, clean logic, and current brought to life.",
   28: "One evening of campus resonance, spotlight, and shared celebration.",
-  29: "End-to-end verification pass for Esplendidez ’27 systems.",
   30: "Timing, seamcraft, and nerve-steady chases to the final over.",
   31: "Precision driving, custom chassis work, and goals in the bot arena.",
   32: "Raw torque, balance, and mechanical dominance inside the dohyo ring.",

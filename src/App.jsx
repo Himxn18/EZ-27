@@ -960,10 +960,9 @@ function Footer({ onOpenCat, onOpenLegal }) {
             <span aria-hidden="true" className="text-zinc-600">·</span>
             <button type="button" onClick={() => onOpenLegal("refund")} className="underline decoration-white/20 underline-offset-4 transition hover:text-white">Refund &amp; Payment Policy</button>
           </div>
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent("ez-register", { detail: 29 }))} className="text-zinc-500 underline decoration-white/15 underline-offset-4 transition hover:text-amber-300">Test ₹1</button>
-            <a href="/admin" className="text-zinc-500 underline decoration-white/15 underline-offset-4 transition hover:text-zinc-200">Organiser Panel</a>
-            <a href="#home" aria-label="Back to top" className="group inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.03] px-4 py-2 text-zinc-300 backdrop-blur-md transition-all duration-400 hover:-translate-y-0.5 hover:border-[#C4A3FF]/70 hover:text-white hover:shadow-[0_0_28px_-6px_rgba(196,163,255,0.8)]">
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <a href="/admin" className="whitespace-nowrap text-zinc-500 underline decoration-white/15 underline-offset-4 transition hover:text-zinc-200">Organiser Panel</a>
+            <a href="#home" aria-label="Back to top" className="group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-white/15 bg-white/[0.03] px-4 py-2 text-zinc-300 backdrop-blur-md transition-all duration-400 hover:-translate-y-0.5 hover:border-[#C4A3FF]/70 hover:text-white hover:shadow-[0_0_28px_-6px_rgba(196,163,255,0.8)]">
               Back to top <ArrowUp size={14} className="transition-transform duration-300 group-hover:-translate-y-0.5" />
             </a>
           </div>

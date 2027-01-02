@@ -237,7 +237,7 @@ export function createRegistrationService({
           // Amount is always computed strictly from the PostgreSQL event record.
           const totalAmount = calculateEventFee(eventRow, participantCount);
           const isFree = totalAmount === 0;
-          const isTest = eventRow.id === 29 || /\btest\b/i.test(eventRow.event_name);
+          const isTest = /\btest\b/i.test(eventRow.event_name);
 
           const registrationNumber = buildHumanRegistrationNumber({
             eventName: eventRow.event_name,

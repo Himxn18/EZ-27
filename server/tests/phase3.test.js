@@ -47,8 +47,8 @@ test('001_initial_schema.sql defines all 8 tables, sequences, and fraud-preventi
   }
 });
 
-test('events catalog contains 26 fest events + Rs.1 test event and calculates fees accurately', () => {
-  assert.equal(FEST_EVENTS_CATALOG.length, 27);
+test('events catalog contains 26 fest events and calculates fees accurately', () => {
+  assert.equal(FEST_EVENTS_CATALOG.length, 26);
 
   const hackathon = FEST_EVENTS_CATALOG.find((e) => e.id === 13);
   assert.equal(hackathon.event_name, 'Hackathon');
@@ -80,9 +80,6 @@ test('events catalog contains 26 fest events + Rs.1 test event and calculates fe
 
   const bgmi = FEST_EVENTS_CATALOG.find((e) => e.id === 10);
   assert.equal(calculateEventFee(bgmi, 4), 0);
-
-  const testEv = FEST_EVENTS_CATALOG.find((e) => e.id === 29);
-  assert.equal(calculateEventFee(testEv, 1), 1);
 });
 
 test('security utilities hash passwords, sign/verify role JWTs, and neutralize CSV formulas', async () => {
@@ -168,7 +165,7 @@ test('Express app exposes /api/health and /api/events with serialized PostgreSQL
     const eventsRes = await fetch(`${baseUrl}/events`);
     assert.equal(eventsRes.status, 200);
     const eventsJson = await eventsRes.json();
-    assert.equal(eventsJson.length, 27);
+    assert.equal(eventsJson.length, 26);
 
     const futsal = eventsJson.find((e) => e.id === 1);
     assert.equal(futsal.name, 'Futsal');

@@ -663,7 +663,6 @@ export function Admin() {
           {hasPerm("export_csv") && (
             <button className={btnGhost} disabled={busy} onClick={exportCsv}>Export CSV</button>
           )}
-          <a href="/?test=1" target="_blank" rel="noreferrer" className={btnGhost}>Run ₹1 Test</a>
           <a href="/" className={btnGhost}>Site</a>
           <button className={btnGhost} disabled={busy} onClick={logout}>Sign out</button>
         </div>
