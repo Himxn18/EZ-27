@@ -143,6 +143,30 @@ export function createCacheService({ redisUrl = '', redisClient = null, maxMemor
     return count;
   }
 
+  /** Atomically claim a single-use key once within TTL (`true` on first claim, `false` if already claimed). */
+  async function claimOnce(key, ttlSeconds = 300) {
+    const ttl = Math.max(1, Math.floor(Number(ttlSeconds) || 300));
+    if (isRedisReady()) {
+      try {
+        const res = await client.set(key, '1', 'EX', ttl, 'NX');
+        return res === 'OK';
+      } catch {
+        // Fallback smoothly to memory store
+      }
+    }
+
+    sweepExpiredMemory();
+    const existing = memoryStore.get(key);
+    if (existing && existing.expiresAt > Date.now()) {
+      return false;
+    }
+    memoryStore.set(key, {
+      value: 1,
+      expiresAt: Date.now() + ttl * 1000,
+    });
+    return true;
+  }
+
   /** Atomically fetch and delete a single-use key (prevents CAPTCHA replay under concurrency). */
   async function consumeOnce(key) {
     if (isRedisReady()) {
@@ -192,6 +216,7 @@ export function createCacheService({ redisUrl = '', redisClient = null, maxMemor
     setJson,
     del,
     delPrefix,
+    claimOnce,
     consumeOnce,
     getStatus,
     close,

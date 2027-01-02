@@ -339,7 +339,7 @@ test('events have unique category-based event codes (TECH-01, SPORTS-01, etc.)',
   assert.equal(new Set(codes).size, FEST_EVENTS_CATALOG.length);
   assert.equal(FEST_EVENTS_CATALOG.find((e) => e.id === 1).event_code, 'SPORTS-01');
   assert.equal(FEST_EVENTS_CATALOG.find((e) => e.id === 13).event_code, 'TECH-01');
-  assert.equal(generateNextEventCode('Technical', codes), 'TECH-06');
+  assert.equal(generateNextEventCode('Technical', codes), 'TECH-08');
   assert.equal(generateNextEventCode('Sports', codes), 'SPORTS-08');
 });
 

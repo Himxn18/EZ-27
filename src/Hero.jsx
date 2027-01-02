@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   Play, Pause, Volume2, VolumeX, ArrowUpRight, Flame, Lightbulb,
   Maximize2, CalendarDays, Sparkles, Camera, ChevronLeft, ChevronRight, ChevronUp, ChevronDown,
@@ -6,17 +6,19 @@ import {
 import { FloatingPetals, PhoenixCrystal } from "./Motifs";
 import { detectLowEnd, shouldAvoidMediaPreload } from "./perf";
 
+const LazyHeroGlass3D = lazy(() => import("./HeroGlass3D"));
+
 const VIDEO_RATIO = "16 / 9";
-const HERO_STATS = [["3", "Days"], ["24", "Events"], ["5", "Arenas"], ["₹20K", "BGMI+RC24"]];
+const HERO_STATS = [["45K+", "Visitors"], ["₹3L+", "Prize Pool"], ["26", "Events"], ["₹20K", "BGMI+RC24"]];
 const FEST_START = new Date("2027-01-21T09:00:00+05:30");
 
 const CSS = `
-.hz-grad{background:linear-gradient(100deg,#fff 0%,#9BB4FF 25%,#C4A3FF 50%,#F2A6D0 75%,#fff 100%);background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:hzflow 10s ease-in-out infinite alternate}
+.hz-grad{background:linear-gradient(100deg,#fff 0%,#9BB4FF 25%,#C4A3FF 55%,#FF8E42 82%,#fff 100%);background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:hzflow 10s ease-in-out infinite alternate}
 @keyframes hzflow{to{background-position:100% 0}}
 .hz-echo{position:absolute;inset:0;color:transparent;-webkit-text-stroke:1px rgba(196,163,255,.32);pointer-events:none;user-select:none;animation:hzecho 6s ease-in-out infinite alternate}
-.hz-echo.e2{-webkit-text-stroke-color:rgba(155,180,255,.18);animation-delay:-2.5s}
+.hz-echo.e2{-webkit-text-stroke-color:rgba(255,142,66,.22);animation-delay:-2.5s}
 @keyframes hzecho{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--ex,8px),var(--ey,6px),0)}}
-.hz-rise{animation:hzrise .85s cubic-bezier(.2,.7,.2,1) both}@keyframes hzrise{from{opacity:0;transform:translate3d(0,18px,0)}}
+.hz-rise{animation:hzrise .85s cubic-bezier(.2,.7,.2,1) both}@keyframes hzrise{from{opacity:0;transform:translate3d(0,16px,0)}}
 .hz-spin{animation:hzspin 24s linear infinite;will-change:transform}@keyframes hzspin{to{transform:rotate(360deg)}}
 .hz-marq{animation:hzmarq 42s linear infinite;will-change:transform}@keyframes hzmarq{to{transform:translate3d(-50%,0,0)}}
 .hz-beam{transform-origin:top center;animation:hzbeam 8s ease-in-out infinite alternate;will-change:transform}@keyframes hzbeam{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
@@ -26,28 +28,27 @@ const CSS = `
 
 .hz-title{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .hz-l{display:inline-block;position:relative;will-change:transform;
-  background:linear-gradient(100deg,#fff 0%,#8FD3FF 18%,#9BB4FF 36%,#C4A3FF 56%,#F2A6D0 78%,#fff 100%);
+  background:linear-gradient(100deg,#fff 0%,#9BB4FF 24%,#C4A3FF 54%,#FF8E42 82%,#fff 100%);
   background-size:1100% 100%;background-position:var(--p) 0;-webkit-background-clip:text;background-clip:text;color:transparent;
   transition:transform .32s cubic-bezier(.16,1,.3,1);
   animation:hzin .95s cubic-bezier(.22,1,.36,1) var(--d,0s) backwards,hzshift 12s linear 3s infinite}
 @media (hover:hover){.hz-l:hover{transform:translate3d(0,-10px,0) scale(1.07)}}
 @keyframes hzin{0%{opacity:0;transform:translate3d(0,var(--from),0) scale(.86)}65%{opacity:1;transform:translate3d(0,var(--over),0) scale(1.03)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
 @keyframes hzshift{from{background-position:var(--p) 0}to{background-position:calc(var(--p) + 110%) 0}}
-.hz-bloom{position:absolute;inset:-14% -4%;z-index:0;pointer-events:none;background:radial-gradient(55% 70% at 50% 55%,rgba(196,163,255,.42),rgba(143,211,255,.14) 50%,transparent 75%)}
+.hz-bloom{position:absolute;inset:-14% -4%;z-index:0;pointer-events:none;background:radial-gradient(55% 70% at 50% 55%,rgba(109,61,242,.38),rgba(255,107,43,.14) 54%,transparent 78%)}
 .hz-hint{display:none}@media (hover:none){.hz-hint{display:block}}
 
-.hz-eq{width:3px;height:12px;border-radius:2px;background:linear-gradient(#8FD3FF,#F2A6D0);transform-origin:bottom;animation:hzeq .9s ease-in-out infinite}
+.hz-eq{width:3px;height:12px;border-radius:2px;background:linear-gradient(#C4A3FF,#FF6B2B);transform-origin:bottom;animation:hzeq .9s ease-in-out infinite}
 @keyframes hzeq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
-.hz-dial{background:repeating-linear-gradient(90deg,rgba(255,255,255,.32) 0 1px,transparent 1px 4px),linear-gradient(180deg,#241F3A,#0F0C1A)}
+.hz-dial{background:repeating-linear-gradient(90deg,rgba(255,255,255,0.28) 0 2px,rgba(18,22,48,0.85) 2px 5px)}
 .hz-sound-pill{animation:hzsound 2.2s ease-in-out infinite}@keyframes hzsound{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
-.hz-dial{background:repeating-linear-gradient(90deg,rgba(255,255,255,0.28) 0 2px,rgba(20,16,38,0.85) 2px 5px)}
 [data-off] *,[data-off]{animation-play-state:paused !important}
 @media (prefers-reduced-motion:reduce){.hz-l,.hz-beam,.hz-pulse,.hz-eq,.hz-spark,.hz-grad,.hz-echo,.hz-rise,.hz-spin,.hz-marq,.hz-rec,.hz-sound-pill{animation:none}}
 `;
 
-const btnGold = "inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#B9C6FF] via-[#B4A4FF] to-[#E9A8D6] px-6 py-3 text-sm font-semibold text-[#0B0B1A] transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#A9A4FF]/25 sm:w-auto";
-const btnGhost = "inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/20 px-6 py-3 text-sm font-medium text-white transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-zinc-400/60 hover:bg-white/5 sm:w-auto";
-const fillText = "bg-gradient-to-r from-[#9BB4FF] via-[#C4A3FF] to-[#F2A6D0] bg-clip-text text-transparent";
+const btnGold = "ez-btn ez-btn-cta inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm sm:w-auto";
+const btnGhost = "ez-btn ez-btn-violet inline-flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-medium sm:w-auto";
+const fillText = "bg-gradient-to-r from-[#C4A3FF] via-[#9BB4FF] to-[#FF8E42] bg-clip-text text-transparent";
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const NAME = "ESPLENDIDEZ".split("");
 const SHEEN = "radial-gradient(160px circle at var(--tx,-999px) var(--ty,-999px),#000 0%,transparent 70%)";
@@ -166,7 +167,7 @@ function Title({ off, lite }) {
         onContextMenu={(e) => e.preventDefault()}
         onPointerLeave={() => ref.current?.style.setProperty("--tx", "-999px")}
         aria-label="ESPLENDIDEZ '27"
-        className="hz-title relative isolate mt-5 w-fit max-w-full cursor-pointer select-none text-[clamp(2.25rem,10vw,7.6rem)] font-extrabold leading-[0.94] tracking-tight"
+        className="ez-headline hz-title relative isolate mt-4 w-fit max-w-full cursor-pointer select-none"
       >
         <span className="hz-bloom" aria-hidden="true" />
         <span className="hz-echo e1" style={{ "--ex": "9px", "--ey": "7px" }} aria-hidden="true">ESPLENDIDEZ</span>
@@ -212,6 +213,7 @@ function Title({ off, lite }) {
 
 export default function Hero({ videoSrc, tagline, logo, words = [], paused = false, onTeaser }) {
   const secRef = useRef(null), gridRef = useRef(null), tilt = useRef(null), camWrap = useRef(null);
+  const heroPtrRef = useRef({ nx: 0, ny: 0 });
   const vref = useRef(null), bar = useRef(null), time = useRef(null);
   const userPaused = useRef(false);
   const userMuted = useRef(false);
@@ -354,18 +356,25 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
   };
 
   const onMove = (e) => {
-    if (lite) return;
-    if (gridRef.current && secRef.current) {
+    if (secRef.current) {
       const sr = secRef.current.getBoundingClientRect();
-      gridRef.current.style.setProperty("--gx", `${e.clientX - sr.left}px`);
-      gridRef.current.style.setProperty("--gy", `${e.clientY - sr.top}px`);
+      const px = e.clientX - sr.left;
+      const py = e.clientY - sr.top;
+      heroPtrRef.current.nx = Math.max(-1, Math.min(1, (px / (sr.width || 1) - 0.5) * 2));
+      heroPtrRef.current.ny = Math.max(-1, Math.min(1, (py / (sr.height || 1) - 0.5) * 2));
+      if (!lite && gridRef.current) {
+        gridRef.current.style.setProperty("--gx", `${px}px`);
+        gridRef.current.style.setProperty("--gy", `${py}px`);
+      }
     }
-    if (e.pointerType !== "mouse" || !tilt.current) return;
+    if (lite || e.pointerType !== "mouse" || !tilt.current) return;
     const r = tilt.current.getBoundingClientRect();
     tilt.current.style.setProperty("--ry", `${((e.clientX - (r.left + r.width / 2)) / window.innerWidth) * 6}deg`);
     tilt.current.style.setProperty("--rx", `${-((e.clientY - (r.top + r.height / 2)) / window.innerHeight) * 6}deg`);
   };
   const onLeave = () => {
+    heroPtrRef.current.nx = 0;
+    heroPtrRef.current.ny = 0;
     if (tilt.current) {
       tilt.current.style.setProperty("--rx", "0deg");
       tilt.current.style.setProperty("--ry", "0deg");
@@ -376,34 +385,34 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
   const grid = "radial-gradient(280px circle at var(--gx,50%) var(--gy,30%),black,transparent 70%)";
 
   return (
-    <section id="home" ref={secRef} data-off={off || undefined} onPointerMove={onMove} onPointerLeave={onLeave} className="relative isolate overflow-hidden pb-12 pt-28 lg:pb-20 lg:pt-36">
-      {/* Backdrop: Live scaled Ambient video glow, fine grid, stage beams, and drifting petals */}
-      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" style={{ maskImage: "linear-gradient(to bottom,black 56%,transparent)", WebkitMaskImage: "linear-gradient(to bottom,black 56%,transparent)" }} aria-hidden="true">
+    <section id="home" ref={secRef} data-off={off || undefined} onPointerMove={onMove} onPointerLeave={onLeave} className="relative isolate overflow-hidden pb-12 pt-24 lg:pb-16 lg:pt-32">
+      {/* Backdrop: Live scaled Ambient video glow, fine grid, stage beams, and drifting petals (transparent bottom reveals GSAP SkyStage) */}
+      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden" style={{ maskImage: "linear-gradient(to bottom,black 62%,transparent)", WebkitMaskImage: "linear-gradient(to bottom,black 62%,transparent)" }} aria-hidden="true">
         {!fail && showAmbient && <Ambient videoRef={vref} active={!off} ms={140} />}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#07080A]/50 via-[#07080A]/60 to-[#07080A]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#070A18]/45 via-[#0B1024]/55 to-transparent" />
         <div className="absolute inset-0 opacity-[0.08]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.7) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.7) 1px,transparent 1px)", backgroundSize: "56px 56px", maskImage: "radial-gradient(ellipse at 50% 25%,black,transparent 70%)", WebkitMaskImage: "radial-gradient(ellipse at 50% 25%,black,transparent 70%)" }} />
         {!lite && <div ref={gridRef} className="absolute inset-0 opacity-70" style={{ backgroundImage: "linear-gradient(rgba(155,180,255,.55) 1px,transparent 1px),linear-gradient(90deg,rgba(155,180,255,.55) 1px,transparent 1px)", backgroundSize: "56px 56px", maskImage: grid, WebkitMaskImage: grid }} />}
         {!lite && <div className="hz-beam absolute -top-6 left-[18%] h-[70%] w-48 bg-gradient-to-b from-white/12 to-transparent" style={{ clipPath: "polygon(42% 0,58% 0,100% 100%,0 100%)" }} />}
-        {!lite && <div className="hz-beam absolute -top-6 right-[16%] h-[70%] w-48 bg-gradient-to-b from-[#C4A3FF]/20 to-transparent [animation-direction:alternate-reverse]" style={{ clipPath: "polygon(42% 0,58% 0,100% 100%,0 100%)" }} />}
+        {!lite && <div className="hz-beam absolute -top-6 right-[16%] h-[70%] w-48 bg-gradient-to-b from-[#6D3DF2]/22 to-transparent [animation-direction:alternate-reverse]" style={{ clipPath: "polygon(42% 0,58% 0,100% 100%,0 100%)" }} />}
         <FloatingPetals className="opacity-70" />
       </div>
 
-      <div className="mx-auto grid max-w-6xl gap-y-9 px-5 sm:px-6 lg:grid-cols-12 lg:gap-x-8">
+      <div className="mx-auto grid max-w-6xl gap-y-8 px-4 sm:px-6 lg:grid-cols-12 lg:gap-x-8">
         {/* 1. Header Strip + Title */}
         <div className="lg:col-span-12">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-4">
             <div className="hz-rise empty:hidden" style={{ animationDelay: ".05s" }}>{logo}</div>
-            <div className="hz-rise rounded-full bg-gradient-to-r from-[#9BB4FF] via-[#C4A3FF] to-[#F2A6D0] p-px" style={{ animationDelay: ".1s" }}>
-              <p className="flex items-center gap-2 rounded-full bg-[#0B0C12]/92 px-4 py-2 text-[10.5px] font-medium uppercase tracking-[0.14em] text-white sm:px-5 sm:text-xs sm:tracking-[0.18em]">
-                <Flame size={14} className="shrink-0 text-[#C4A3FF]" />
+            <div className="hz-rise rounded-full bg-gradient-to-r from-[#6D3DF2] via-[#C4A3FF] to-[#FF6B2B] p-px" style={{ animationDelay: ".1s" }}>
+              <p className="flex items-center gap-2 rounded-full bg-[#0B1024]/92 px-4 py-2 text-[10.5px] font-medium uppercase tracking-[0.14em] text-white sm:px-6 sm:text-xs sm:tracking-[0.18em]">
+                <Flame size={14} className="shrink-0 text-[#FF8E42]" />
                 {tagline}
               </p>
             </div>
             <div
-              className="hz-rise inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-2 text-[11px] text-zinc-300"
-              style={{ animationDelay: ".16s", fontFamily: "'JetBrains Mono', monospace" }}
+              className="hz-rise inline-flex items-center gap-2 rounded-full border border-[#C4A3FF]/25 bg-[#121A36]/75 px-4 py-2 text-[11px] text-zinc-200"
+              style={{ animationDelay: ".16s", fontFamily: "var(--ez-font-mono)" }}
             >
-              <CalendarDays size={13} className="text-[#9BB4FF]" />
+              <CalendarDays size={13} className="text-[#FF8E42]" />
               <span>21–23 Jan 2027{daysLeft > 0 ? ` · ${daysLeft}d left` : ""}</span>
             </div>
           </div>
@@ -411,17 +420,32 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
           <Title off={off} lite={lite} />
         </div>
 
-        {/* 2. Bespoke Rangefinder Video Camera Chassis framing the live teaser video */}
-        <div className="hz-rise relative z-10 min-w-0 mb-6 lg:col-span-7 lg:col-start-6 lg:row-start-2 lg:-mt-2" style={{ animationDelay: ".28s" }}>
+        {/* 2. Interactive Three.js 3D Glass-Card Hero + Bespoke Rangefinder Camera */}
+        <div className="hz-rise relative z-10 mb-6 min-w-0 lg:col-span-7 lg:col-start-6 lg:row-start-2 lg:-mt-2" style={{ animationDelay: ".28s" }}>
+          {/* Real Three.js 3D Frosted Glass Card & Phoenix Crystal responding to cursor movement (zero WebGL on lite phones) */}
+          {!lite ? (
+            <Suspense fallback={null}>
+              <LazyHeroGlass3D
+                pointerRef={heroPtrRef}
+                paused={off}
+                className="pointer-events-none absolute -inset-x-4 -inset-y-6 -z-10 hidden sm:block"
+              />
+            </Suspense>
+          ) : (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-2 -z-10 rounded-3xl border border-[#C4A3FF]/20 bg-[#121A36]/60"
+            />
+          )}
           <div ref={camWrap} className="will-change-transform">
             <div ref={tilt} className="relative transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ transform: "perspective(1100px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg))" }}>
               {/* Ambient aura behind camera */}
-              <div className="hz-pulse pointer-events-none absolute -inset-6 sm:-inset-10" style={{ background: "radial-gradient(60% 60% at 50% 50%,rgba(196,163,255,.36),transparent 70%)" }} aria-hidden="true" />
+              <div className="hz-pulse pointer-events-none absolute -inset-6 sm:-inset-8" style={{ background: "radial-gradient(60% 60% at 50% 50%,rgba(109,61,242,.35),rgba(255,107,43,.12) 55%,transparent 74%)" }} aria-hidden="true" />
 
-              {/* Handwritten note pointing to shutter/screen */}
+              {/* Mono cue pointing to camera controls */}
               <div className="pointer-events-none mb-2 flex items-center justify-between px-4" aria-hidden="true">
-                <span className="rotate-[-1.5deg] text-lg text-[#E7D4FF]/85 sm:text-xl" style={{ fontFamily: "'Caveat', cursive" }}>
-                  press Capture or Sound on the camera →
+                <span className="text-[11px] uppercase tracking-[0.2em] text-[#C4A3FF]/85" style={{ fontFamily: "var(--ez-font-mono)" }}>
+                  Live Capture · Cursor 3D Glass Stage →
                 </span>
               </div>
 
@@ -476,7 +500,7 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                     <button
                       type="button"
                       onClick={toggle}
-                      className="flex flex-1 flex-col items-center justify-center rounded-xl border border-white/20 bg-white/[0.06] px-2 py-2 text-[9px] font-bold uppercase tracking-wider text-white backdrop-blur-md transition duration-300 hover:border-[#C4A3FF] hover:bg-[#1E1738] active:scale-95 sm:flex-none"
+                      className="ez-btn flex flex-1 flex-col items-center justify-center rounded-xl border border-[#C4A3FF]/25 bg-[#121A36]/75 px-2 py-2 text-[9px] font-bold uppercase tracking-wider text-white backdrop-blur-md hover:border-[#C4A3FF] hover:bg-[#1E1738] sm:flex-none"
                     >
                       <Camera size={12} className="mb-0.5 text-[#C4A3FF]" />
                       {playing ? "PAUSE" : "CAPTURE"}
@@ -484,22 +508,22 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
                     <button
                       type="button"
                       onClick={mute}
-                      className={`flex flex-1 flex-col items-center justify-center rounded-xl border px-2 py-2 text-[9px] font-bold uppercase tracking-wider backdrop-blur-md transition duration-300 active:scale-95 sm:flex-none ${
+                      className={`ez-btn flex flex-1 flex-col items-center justify-center rounded-xl border px-2 py-2 text-[9px] font-bold uppercase tracking-wider backdrop-blur-md sm:flex-none ${
                         muted
-                          ? "border-[#F2A6D0]/70 bg-[#2E1436]/90 text-[#FBCFE8]"
-                          : "border-white/20 bg-white/[0.06] text-white hover:border-[#C4A3FF]"
+                          ? "border-[#FF6B2B]/70 bg-[#2E1818]/90 text-[#FED7AA]"
+                          : "border-[#C4A3FF]/25 bg-[#121A36]/75 text-white hover:border-[#C4A3FF]"
                       }`}
                     >
-                      {muted ? <VolumeX size={12} className="mb-0.5 text-[#F2A6D0]" /> : <Volume2 size={12} className="mb-0.5 text-[#9BB4FF]" />}
+                      {muted ? <VolumeX size={12} className="mb-0.5 text-[#FF8E42]" /> : <Volume2 size={12} className="mb-0.5 text-[#9BB4FF]" />}
                       {muted ? "UNMUTE" : "SOUND"}
                     </button>
                     {onTeaser && (
                       <button
                         type="button"
                         onClick={onTeaser}
-                        className="flex flex-1 flex-col items-center justify-center rounded-xl border border-white/20 bg-white/[0.06] px-2 py-2 text-[9px] font-bold uppercase tracking-wider text-white backdrop-blur-md transition duration-300 hover:border-[#C4A3FF] hover:bg-[#1E1738] active:scale-95 sm:flex-none"
+                        className="ez-btn flex flex-1 flex-col items-center justify-center rounded-xl border border-[#C4A3FF]/25 bg-[#121A36]/75 px-2 py-2 text-[9px] font-bold uppercase tracking-wider text-white backdrop-blur-md hover:border-[#FF8E42] hover:bg-[#1E1738] sm:flex-none"
                       >
-                        <Maximize2 size={11} className="mb-0.5 text-[#8FD3FF]" />
+                        <Maximize2 size={11} className="mb-0.5 text-[#FF8E42]" />
                         THEATER
                       </button>
                     )}
@@ -647,48 +671,45 @@ export default function Hero({ videoSrc, tagline, logo, words = [], paused = fal
           </div>
         </div>
 
-        {/* 3. Editorial Intro & CTAs */}
+        {/* 3. Editorial Intro & 60-30-10 Orange CTAs */}
         <div className="hz-rise relative lg:col-span-5 lg:col-start-1 lg:row-start-2 lg:self-center" style={{ animationDelay: ".38s" }}>
-          <PhoenixCrystal size={52} className="mb-2 block opacity-95 sm:mb-3 sm:h-[58px] sm:w-[58px]" />
-          <p className="text-xl font-light leading-[1.6] tracking-[-0.01em] text-zinc-300 sm:text-2xl">
+          <PhoenixCrystal size={52} className="mb-2 block opacity-95 sm:mb-4 sm:h-[58px] sm:w-[58px]" />
+          <p className="ez-body font-light text-zinc-200">
             The flagship fest of the Engineering Department at USTM, crafted from scratch by its{" "}
             <span className="relative inline-block">
-              <span
-                className="hz-grad inline-block whitespace-normal pb-0.5 italic font-semibold"
-                style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "1.18em" }}
-              >
+              <span className="hz-grad inline-block whitespace-normal pb-0.5 font-extrabold italic">
                 first engineering batch.
               </span>
-              <svg viewBox="0 0 220 12" className="pointer-events-none -mt-1 w-full text-[#C4A3FF]/70" fill="none" aria-hidden="true">
+              <svg viewBox="0 0 220 12" className="pointer-events-none -mt-1 w-full text-[#FF8E42]/80" fill="none" aria-hidden="true">
                 <path d="M3 8 C 60 2, 150 2, 217 7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
               </svg>
             </span>
           </p>
 
-          <div className="mt-5 flex items-center gap-4">
-            <span className="h-0.5 w-10 shrink-0 rounded-full bg-gradient-to-r from-[#9BB4FF] via-[#C4A3FF] to-[#F2A6D0]" />
-            <p className={`pb-0.5 text-base font-semibold leading-snug tracking-wide sm:text-lg ${fillText}`}>
-              Where sport, technology and culture share one stage.
+          <div className="mt-6 flex items-center gap-4">
+            <span className="h-0.5 w-10 shrink-0 rounded-full bg-gradient-to-r from-[#6D3DF2] via-[#C4A3FF] to-[#FF6B2B]" />
+            <p className={`ez-label pb-0.5 font-semibold tracking-tight ${fillText}`}>
+              Where sport, technology &amp; culture ignite.
             </p>
           </div>
 
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Mag as="a" href="#events" className={btnGold}>Explore 24 events <ArrowUpRight size={16} /></Mag>
+          <div className="mt-8 flex flex-col gap-4 sm:flex-row">
+            <Mag as="a" href="#events" className={btnGold}>Explore 26 events <ArrowUpRight size={16} /></Mag>
             <Mag as="button" type="button" onClick={onTeaser} className={btnGhost}><Play size={15} /> Theater mode</Mag>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-zinc-400">
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-zinc-300">
             <a href="#schedule" className="inline-flex items-center gap-1.5 transition hover:text-white">
-              <Lightbulb size={14} className="text-[#C4A3FF]" /> View 3-day schedule <ArrowUpRight size={13} />
+              <Lightbulb size={14} className="text-[#FF8E42]" /> View 3-day schedule <ArrowUpRight size={13} />
             </a>
-            <span className="text-base text-[#9BB4FF]/90" style={{ fontFamily: "'Caveat', cursive" }}>
-              all 24 events open — BGMI, ML &amp; RC24 are free!
+            <span className="text-xs text-[#C4A3FF]" style={{ fontFamily: "var(--ez-font-mono)" }}>
+              26 events open · BGMI, ML &amp; RC24 free
             </span>
           </div>
 
-          <dl className="mt-8 grid grid-cols-4 divide-x divide-white/10 rounded-2xl border border-white/10 bg-white/[0.04]">
+          <dl className="mt-8 grid grid-cols-4 divide-x divide-white/10 rounded-2xl border border-[#C4A3FF]/25 bg-[#0B1024]/75">
             {HERO_STATS.map(([v, l]) => (
-              <div key={l} className="px-1 py-3 text-center">
+              <div key={l} className="px-2 py-4 text-center">
                 <dd className={`text-lg font-semibold sm:text-xl ${fillText}`}><Count v={v} /></dd>
                 <dt className="text-[11px] text-zinc-400">{l}</dt>
               </div>

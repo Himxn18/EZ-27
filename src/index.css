@@ -1,1 +1,233 @@
 @import "tailwindcss";
+
+/* =====================================================================
+   ESPLENDIDEZ '27 DESIGN SYSTEM
+   - 3 Brand Colours (60-30-10 Rule):
+       60% Dusk Sky     (#0B1024 / #131B3A)
+       30% Deep Violet  (#5B21B6 / #7C3AED / #C4A3FF)
+       10% Orange CTA   (#FF6B2B -> #FF8E42)
+   - 2 Fonts: Plus Jakarta Sans (display/body) & JetBrains Mono (labels)
+   - 1 Eight-Point Spacing Scale: 8, 16, 24, 32, 48 px
+   - 3 Typography Tiers (desktop 124px / 30px / 26px, responsive on mobile)
+   ===================================================================== */
+:root {
+  /* 60-30-10 Color Tokens */
+  --ez-dusk: #0b1024;
+  --ez-dusk-elevated: #121a36;
+  --ez-violet: #6d3df2;
+  --ez-violet-soft: #c4a3ff;
+  --ez-orange: #ff6b2b;
+  --ez-orange-bright: #ff8e42;
+
+  /* 2 Font Families */
+  --ez-font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --ez-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* 8-Point Grid Spacing Scale */
+  --sp-1: 8px;
+  --sp-2: 16px;
+  --sp-3: 24px;
+  --sp-4: 32px;
+  --sp-6: 48px;
+
+  /* 3 Responsive Typography Tiers (targets 124px, 30px, 26px on desktop) */
+  --type-headline: clamp(2.35rem, 9.2vw, 7.75rem); /* max 124px */
+  --type-body: clamp(1.0625rem, 2vw, 1.875rem);    /* max 30px */
+  --type-label: clamp(0.875rem, 1.65vw, 1.625rem); /* max 26px */
+}
+
+@layer base {
+  html {
+    font-family: var(--ez-font-sans);
+    background-color: var(--ez-dusk);
+    scroll-behavior: smooth;
+    scroll-padding-top: 96px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--ez-dusk);
+    color: #e2e8f0;
+    overflow-x: clip;
+  }
+
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  input,
+  select {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer components {
+  .ez-headline {
+    font-family: var(--ez-font-sans);
+    font-size: var(--type-headline);
+    font-weight: 800;
+    line-height: 0.94;
+    letter-spacing: -0.03em;
+  }
+
+  .ez-body {
+    font-family: var(--ez-font-sans);
+    font-size: var(--type-body);
+    line-height: 1.45;
+  }
+
+  .ez-label {
+    font-family: var(--ez-font-mono);
+    font-size: var(--type-label);
+    line-height: 1.25;
+    letter-spacing: 0.04em;
+  }
+
+  /* 60-30-10 Tactile Micro-Interaction Buttons (hover, press, & success) */
+  .ez-btn {
+    position: relative;
+    overflow: hidden;
+    min-height: 44px;
+    transition:
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 220ms ease,
+      background-color 220ms ease,
+      filter 220ms ease;
+    will-change: transform;
+  }
+
+  .ez-btn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.24) 50%, transparent 80%);
+    transform: translateX(-120%);
+    transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+
+  @media (hover: hover) {
+    .ez-btn:hover:not(:disabled) {
+      transform: translate3d(0, -2px, 0);
+    }
+    .ez-btn:hover:not(:disabled)::after {
+      transform: translateX(120%);
+    }
+  }
+
+  .ez-btn:active:not(:disabled) {
+    transform: translate3d(0, 1px, 0) scale(0.965);
+  }
+
+  .ez-btn:focus-visible {
+    outline: 2px solid var(--ez-orange-bright);
+    outline-offset: 2px;
+  }
+
+  .ez-btn-cta {
+    background: linear-gradient(135deg, var(--ez-orange) 0%, var(--ez-orange-bright) 100%);
+    color: #0b0d17;
+    font-weight: 700;
+    box-shadow: 0 12px 32px -10px rgba(255, 107, 43, 0.55);
+  }
+
+  @media (hover: hover) {
+    .ez-btn-cta:hover:not(:disabled) {
+      box-shadow: 0 18px 40px -8px rgba(255, 107, 43, 0.72);
+    }
+  }
+
+  .ez-btn-violet {
+    border: 1px solid rgba(196, 163, 255, 0.32);
+    background: rgba(109, 61, 242, 0.14);
+    color: #f8fafc;
+  }
+
+  @media (hover: hover) {
+    .ez-btn-violet:hover:not(:disabled) {
+      border-color: rgba(196, 163, 255, 0.65);
+      background: rgba(109, 61, 242, 0.24);
+      box-shadow: 0 12px 28px -12px rgba(109, 61, 242, 0.6);
+    }
+  }
+
+  @keyframes ezBtnSuccess {
+    0% { transform: scale(0.95); }
+    45% { transform: scale(1.04); }
+    100% { transform: scale(1); }
+  }
+
+  .ez-btn-success {
+    background: linear-gradient(135deg, #10b981, #34d399) !important;
+    color: #052e16 !important;
+    border-color: rgba(52, 211, 153, 0.85) !important;
+    box-shadow: 0 12px 30px -8px rgba(16, 185, 129, 0.55) !important;
+    animation: ezBtnSuccess 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* Surface glass respecting 60% Dusk Sky + 30% Deep Violet borders */
+  .ez-glass {
+    background: linear-gradient(145deg, rgba(16, 23, 52, 0.84), rgba(11, 16, 36, 0.9));
+    border: 1px solid rgba(196, 163, 255, 0.22);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 18px 44px -22px rgba(109, 61, 242, 0.35);
+  }
+
+  /* Dusk-Violet Skeleton Shimmer (replaces blank loading screens smoothly at 60fps) */
+  @keyframes ezSkeletonShimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+  }
+
+  .ez-skeleton {
+    position: relative;
+    overflow: hidden;
+    background: rgba(18, 26, 54, 0.85);
+    border: 1px solid rgba(196, 163, 255, 0.14);
+  }
+
+  .ez-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(109, 61, 242, 0.22) 38%,
+      rgba(196, 163, 255, 0.18) 52%,
+      rgba(255, 107, 43, 0.08) 65%,
+      transparent 100%
+    );
+    transform: translateX(-100%);
+    animation: ezSkeletonShimmer 1.35s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    will-change: transform;
+  }
+
+  @keyframes ezMismatchShake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    45% { transform: translateX(5px); }
+    70% { transform: translateX(-4px); }
+    85% { transform: translateX(2px); }
+  }
+
+  .ez-shake {
+    animation: ezMismatchShake 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .ez-btn,
+  .ez-btn::after,
+  .ez-btn-success,
+  .ez-skeleton::after,
+  .ez-shake {
+    transition: none !important;
+    animation: none !important;
+  }
+}

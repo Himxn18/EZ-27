@@ -47,8 +47,25 @@ test('001_initial_schema.sql defines all 8 tables, sequences, and fraud-preventi
   }
 });
 
-test('events catalog contains 24 fest events + Rs.1 test event and calculates fees accurately', () => {
-  assert.equal(FEST_EVENTS_CATALOG.length, 25);
+test('events catalog contains 26 fest events + Rs.1 test event and calculates fees accurately', () => {
+  assert.equal(FEST_EVENTS_CATALOG.length, 27);
+
+  const hackathon = FEST_EVENTS_CATALOG.find((e) => e.id === 13);
+  assert.equal(hackathon.event_name, 'Hackathon');
+  assert.equal(hackathon.maximum_team_size, 4);
+
+  for (const [id, name] of [
+    [31, 'Robo Soccer'],
+    [32, 'Robo Sumo'],
+    [33, 'LFR'],
+  ]) {
+    const roboEv = FEST_EVENTS_CATALOG.find((e) => e.id === id);
+    assert.ok(roboEv);
+    assert.equal(roboEv.event_name, name);
+    assert.equal(roboEv.registration_fee, 400);
+    assert.equal(roboEv.maximum_team_size, 4);
+    assert.equal(calculateEventFee(roboEv, 4), 400);
+  }
 
   const futsal = FEST_EVENTS_CATALOG.find((e) => e.id === 1);
   assert.equal(calculateEventFee(futsal, 6), 600);
@@ -151,7 +168,7 @@ test('Express app exposes /api/health and /api/events with serialized PostgreSQL
     const eventsRes = await fetch(`${baseUrl}/events`);
     assert.equal(eventsRes.status, 200);
     const eventsJson = await eventsRes.json();
-    assert.equal(eventsJson.length, 25);
+    assert.equal(eventsJson.length, 27);
 
     const futsal = eventsJson.find((e) => e.id === 1);
     assert.equal(futsal.name, 'Futsal');

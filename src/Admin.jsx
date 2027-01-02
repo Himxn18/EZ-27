@@ -298,9 +298,31 @@ export function Admin() {
       save(blob, "esplendidez27-registrations.csv");
     });
 
+  if (token && (!admin || !dashboard) && !err) {
+    return (
+      <main className="min-h-screen bg-[#0B1024] p-4 sm:p-6 text-white" style={font}>
+        <div className="mx-auto max-w-6xl space-y-6" aria-label="Loading Organiser Panel">
+          <div className="ez-skeleton h-16 w-full rounded-2xl" />
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div className="ez-skeleton h-28 rounded-2xl" />
+            <div className="ez-skeleton h-28 rounded-2xl" />
+            <div className="ez-skeleton h-28 rounded-2xl" />
+            <div className="ez-skeleton h-28 rounded-2xl" />
+          </div>
+          <div className="ez-glass space-y-3 rounded-2xl p-6">
+            <div className="ez-skeleton h-10 w-full rounded-xl" />
+            <div className="ez-skeleton h-14 w-full rounded-xl" />
+            <div className="ez-skeleton h-14 w-full rounded-xl" />
+            <div className="ez-skeleton h-14 w-full rounded-xl" />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   if (!admin || !dashboard) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#07080A] p-4 text-white" style={font}>
+      <main className="grid min-h-screen place-items-center bg-[#0B1024] p-4 text-white" style={font}>
         <form onSubmit={login} className={`${box} grid w-full max-w-sm gap-3`}>
           <h1 className="text-lg font-semibold">ESPLENDIDEZ &apos;27 — Organiser Panel</h1>
           <p className="text-xs text-zinc-400">
@@ -823,7 +845,7 @@ export function Admin() {
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
-              <input name="event_code" placeholder="Optional Code (auto e.g. TECH-06)" className={input} />
+              <input name="event_code" placeholder="Optional Code (auto e.g. TECH-08)" className={input} />
               <input name="registration_fee" type="number" min="0" required placeholder="Base Fee (₹)" className={input} />
               <input name="group_fee" type="number" min="0" defaultValue="0" placeholder="Group Fee (₹)" className={input} />
               <div className="grid grid-cols-2 gap-2">

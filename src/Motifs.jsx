@@ -119,7 +119,7 @@ export function FestCrest({ subtitle = "21–23 JANUARY 2027 · USTM" }) {
         <span className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 rounded-full border border-[#E9A8D6]/50 bg-[#0B0C12] px-2 py-0.5 text-[8px] font-bold tracking-[0.26em] text-[#E9A8D6]">
           ✦
         </span>
-        <p className="text-xs font-extrabold tracking-[0.14em] text-white sm:text-base" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>
+        <p className="text-xs font-extrabold tracking-[0.14em] text-white sm:text-base" style={{ fontFamily: "var(--ez-font-sans)" }}>
           ESPLENDIDEZ &apos;27
         </p>
         <p className="text-[8px] font-semibold uppercase tracking-[0.2em] text-[#C4A3FF] sm:text-[9px] sm:tracking-[0.24em]" style={{ fontFamily: "'JetBrains Mono', monospace" }}>

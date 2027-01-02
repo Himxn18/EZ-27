@@ -26,16 +26,28 @@ const fmtIst = (iso) =>
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function buildEmailLayout({ config, badge = '', heading, bodyHtml }) {
+function buildEmailLayout({ config, badge = '', heading, bodyHtml, logoSrc = '' }) {
+  const logoCell = logoSrc
+    ? `<td style="width:66px;vertical-align:middle;padding-right:14px;">
+         <img src="${esc(logoSrc)}" alt="${esc(config.festName)}" width="54" height="54" style="display:block;width:54px;height:54px;border-radius:12px;border:1px solid rgba(212,180,117,0.45);background:#070A16;object-fit:contain;" />
+       </td>`
+    : '';
   return `<!DOCTYPE html>
 <html>
 <body style="margin:0;padding:24px;background:#07080A;font-family:'Segoe UI',Arial,sans-serif;color:#e4e4d7;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;margin:0 auto;background:#0B0D13;border:1px solid #3b2a66;border-radius:20px;overflow:hidden;">
     <tr>
-      <td style="padding:26px 28px;background:linear-gradient(135deg,#12152B,#2A1F4D 60%,#3A1F44);border-bottom:2px solid #9333EA;">
-        <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#C4A3FF;font-weight:700;">Department of Engineering &amp; Technology, USTM</div>
-        <h1 style="margin:8px 0 4px;font-size:28px;color:#ffffff;">${esc(config.festName)}</h1>
-        <div style="font-size:12.5px;color:#F2A6D0;font-style:italic;">Where Excellence Meets Absolute Insanity</div>
+      <td style="padding:24px 28px;background:linear-gradient(135deg,#0B1024,#1B1642 60%,#2A1845);border-bottom:2px solid #D4B475;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+          <tr>
+            ${logoCell}
+            <td style="vertical-align:middle;">
+              <div style="font-size:10.5px;letter-spacing:1.4px;text-transform:uppercase;color:#D4B475;font-weight:700;">Department of Engineering &amp; Technology, USTM</div>
+              <h1 style="margin:6px 0 3px;font-size:26px;color:#ffffff;line-height:1.15;">${esc(config.festName)}</h1>
+              <div style="font-size:12px;color:#C4A3FF;font-style:italic;">Where Excellence Meets Absolute Insanity</div>
+            </td>
+          </tr>
+        </table>
       </td>
     </tr>
     <tr>
@@ -62,11 +74,14 @@ function buildParticipantEmailContent(kind, reg, token, config, extras = {}) {
   const eventDisplay = reg.event_code ? `[${reg.event_code}] ${reg.event}` : reg.event;
   const statusUrl = `${site}/?reg=${encodeURIComponent(regNo)}${token ? `#${encodeURIComponent(token)}` : ''}`;
 
+  const logoSrc = extras.logoSrc || `${site}/ez-logo.png`;
+
   if (kind === 'welcome') {
     return {
       subject: `Registration Received — ${config.festName} (${regNo} · ${eventDisplay})`,
       html: buildEmailLayout({
         config,
+        logoSrc,
         heading: `Welcome, ${reg.name}!`,
         bodyHtml: `
           <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#d4d4d8;">
@@ -90,6 +105,7 @@ function buildParticipantEmailContent(kind, reg, token, config, extras = {}) {
       subject: `Payment Submitted for Verification — ${regNo} (${eventDisplay})`,
       html: buildEmailLayout({
         config,
+        logoSrc,
         badge: `<div style="display:inline-block;margin-bottom:12px;padding:4px 12px;border-radius:999px;background:rgba(251,191,36,0.16);border:1px solid rgba(251,191,36,0.45);color:#fde68a;font-size:11px;font-weight:700;">⏳ VERIFICATION PENDING</div>`,
         heading: `Payment Details Submitted, ${reg.name}`,
         bodyHtml: `
@@ -114,6 +130,7 @@ function buildParticipantEmailContent(kind, reg, token, config, extras = {}) {
       subject: `Action Required: Payment Verification Rejected — ${regNo}`,
       html: buildEmailLayout({
         config,
+        logoSrc,
         badge: `<div style="display:inline-block;margin-bottom:12px;padding:4px 12px;border-radius:999px;background:rgba(244,63,94,0.16);border:1px solid rgba(251,113,133,0.45);color:#fda4af;font-size:11px;font-weight:700;">⚠ PAYMENT NOT VERIFIED</div>`,
         heading: `Payment Could Not Be Verified`,
         bodyHtml: `
@@ -139,6 +156,7 @@ function buildParticipantEmailContent(kind, reg, token, config, extras = {}) {
     subject: `Official Hall Ticket Confirmed — ${config.festName} (${eventDisplay} · ${regNo})`,
     html: buildEmailLayout({
       config,
+      logoSrc,
       badge: `<div style="display:inline-block;margin-bottom:12px;padding:5px 12px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(52,211,153,0.45);color:#6ee7b7;font-size:11.5px;font-weight:700;">✓ OFFICIAL HALL TICKET · CONFIRMED ENTRY PASS</div>`,
       heading: `Your Seat Is Confirmed, ${reg.name}!`,
       bodyHtml: `
@@ -172,8 +190,9 @@ function buildParticipantEmailContent(kind, reg, token, config, extras = {}) {
   };
 }
 
-function buildOrganiserAlertEmailContent(kind, reg, config) {
+function buildOrganiserAlertEmailContent(kind, reg, config, extras = {}) {
   const site = String(config.siteUrl || 'http://localhost:5173').replace(/\/+$/, '');
+  const logoSrc = extras.logoSrc || `${site}/ez-logo.png`;
   const regNo = reg.registration_number || reg.id;
   const eventDisplay = reg.event_code ? `[${reg.event_code}] ${reg.event}` : reg.event;
   const adminUrl =
@@ -189,6 +208,7 @@ function buildOrganiserAlertEmailContent(kind, reg, config) {
 
   const html = buildEmailLayout({
     config,
+    logoSrc,
     heading:
       kind === 'payment_review'
         ? `${testPrefix}UTR Submitted — Ready for Verification`
@@ -351,6 +371,9 @@ export function createEmailService({
 
     const regNo = registration.registration_number || registration.id;
     const attachments = [];
+    const canInlineLogo = existsSync(resolvedLogoPath);
+    const useCidLogo = canInlineLogo && config.mailProvider !== 'resend';
+    const mailLogoSrc = useCidLogo ? 'cid:ez-logo' : undefined;
     let previewHtml;
     let sendHtml;
     let subject;
@@ -368,20 +391,27 @@ export function createEmailService({
 
       const mail = buildParticipantEmailContent('hall_ticket', registration, token, config, {
         qrSrc: 'cid:hall-ticket-qr',
+        logoSrc: mailLogoSrc,
       });
       subject = mail.subject;
       sendHtml = mail.html;
 
       attachments.push({ filename: pdfName, content: pdfBuffer, contentType: 'application/pdf' });
-      attachments.push({ filename: 'qr.png', content: qrBuffer, cid: 'hall-ticket-qr' });
-      if (existsSync(resolvedLogoPath)) {
-        attachments.push({ filename: 'ez-logo.png', path: resolvedLogoPath, cid: 'ez-logo' });
+      attachments.push({ filename: 'qr.png', content: qrBuffer, cid: 'hall-ticket-qr', contentDisposition: 'inline' });
+      if (useCidLogo) {
+        attachments.push({ filename: 'ez-logo.png', path: resolvedLogoPath, cid: 'ez-logo', contentDisposition: 'inline' });
       }
     } else {
-      const built = buildParticipantEmailContent(kind, registration, token, config);
-      subject = built.subject;
-      previewHtml = built.html;
-      sendHtml = built.html;
+      const builtPreview = buildParticipantEmailContent(kind, registration, token, config);
+      const builtMail = buildParticipantEmailContent(kind, registration, token, config, {
+        logoSrc: mailLogoSrc,
+      });
+      subject = builtMail.subject;
+      previewHtml = builtPreview.html;
+      sendHtml = builtMail.html;
+      if (useCidLogo) {
+        attachments.push({ filename: 'ez-logo.png', path: resolvedLogoPath, cid: 'ez-logo', contentDisposition: 'inline' });
+      }
     }
 
     const previewFile = await writePreviewHtml(`${regNo}-${kind}.html`, previewHtml);
@@ -435,13 +465,21 @@ export function createEmailService({
     }
 
     const regNo = registration.registration_number || registration.id;
-    const { subject, html } = buildOrganiserAlertEmailContent(kind, registration, config);
-    await writePreviewHtml(`ALERT-${regNo}-${kind}.html`, html);
+    const useCidLogo = existsSync(resolvedLogoPath) && config.mailProvider !== 'resend';
+    const previewMail = buildOrganiserAlertEmailContent(kind, registration, config);
+    const sendMail = buildOrganiserAlertEmailContent(kind, registration, config, {
+      logoSrc: useCidLogo ? 'cid:ez-logo' : undefined,
+    });
+    const alertAttachments = useCidLogo
+      ? [{ filename: 'ez-logo.png', path: resolvedLogoPath, cid: 'ez-logo', contentDisposition: 'inline' }]
+      : [];
+    await writePreviewHtml(`ALERT-${regNo}-${kind}.html`, previewMail.html);
 
     const delivery = await deliverWithRetry({
       to: recipients.join(', '),
-      subject,
-      html,
+      subject: sendMail.subject,
+      html: sendMail.html,
+      attachments: alertAttachments,
     });
 
     await registrationRepository.insertAuditLog(pool, {

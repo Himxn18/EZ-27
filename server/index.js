@@ -31,6 +31,9 @@ export async function createServer({
     cacheService,
     captchaOptions,
   });
+  if (runBootstrap && app.locals.cacheService) {
+    await app.locals.cacheService.delPrefix('events:');
+  }
   const server = http.createServer(app);
   return {
     app,

@@ -2,7 +2,7 @@ import { FEST_EVENTS_CATALOG } from '../config/eventsCatalog.js';
 import { ADMIN_ROLES, hashPassword } from '../utils/security.js';
 import { withTransaction } from './pool.js';
 
-const RETIRED_EVENT_IDS = [2, 3, 7, 14, 22];
+const RETIRED_EVENT_IDS = [2, 3, 7, 14, 15, 22];
 
 export async function seedEvents(pool) {
   return withTransaction(pool, async (client) => {
@@ -13,7 +13,7 @@ export async function seedEvents(pool) {
       );
       if (refRes.rowCount > 0) {
         await client.query(
-          "UPDATE events SET registration_status = 'CLOSED', updated_at = NOW() WHERE id = $1",
+          "UPDATE events SET registration_status = 'CLOSED', event_code = NULL, updated_at = NOW() WHERE id = $1",
           [oldId],
         );
       } else {

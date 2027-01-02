@@ -5,13 +5,15 @@ import { sanitizeTextInput, timingSafeEqualStr } from '../utils/security.js';
 // Avoid visually ambiguous characters (0/O/1/I/L) for mobile clarity
 const CAPTCHA_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const DEFAULT_CAPTCHA_TTL_SECONDS = 300;
-const CHALLENGE_KEY_PREFIX = 'captcha:';
+const SPENT_KEY_PREFIX = 'captcha:spent:';
+const MAX_LOCAL_SPENT = 5000;
 
-function hashAnswer(answer, secret) {
+function signChallenge(uid, expiresAtMs, answer, secret) {
   return crypto
     .createHmac('sha256', String(secret || 'ez27-captcha-key'))
-    .update(String(answer || '').toUpperCase())
-    .digest('hex');
+    .update(`${uid}.${expiresAtMs}.${String(answer || '').toUpperCase()}`)
+    .digest('hex')
+    .slice(0, 32);
 }
 
 function generateCaptchaCode(length = 5) {
@@ -64,8 +66,8 @@ function renderCaptchaSvg(code) {
 
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-    `<rect width="${width}" height="${height}" rx="12" fill="#12141C"/>`,
-    `<rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="11" fill="none" stroke="#C4A3FF" stroke-opacity="0.25"/>`,
+    `<rect width="${width}" height="${height}" rx="12" fill="#0B1024"/>`,
+    `<rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="11" fill="none" stroke="#C4A3FF" stroke-opacity="0.32"/>`,
     ...dots,
     ...lines,
     ...glyphs,
@@ -77,80 +79,140 @@ function renderCaptchaSvg(code) {
 
 export function createCaptchaService({ config, cacheService, forceEnable = false } = {}) {
   const required = !config.isTest || Boolean(forceEnable);
+  const localSpent = new Map();
 
   function isRequired() {
     return required;
   }
 
-  async function issueChallenge() {
-    const code = generateCaptchaCode(5);
-    const captchaId = crypto.randomUUID();
-    const answerHash = hashAnswer(code, config.captchaSecret);
+  function sweepLocalSpent() {
+    const now = Date.now();
+    for (const [k, exp] of localSpent.entries()) {
+      if (exp <= now) localSpent.delete(k);
+    }
+    while (localSpent.size > MAX_LOCAL_SPENT) {
+      const oldest = localSpent.keys().next().value;
+      if (oldest === undefined) break;
+      localSpent.delete(oldest);
+    }
+  }
 
-    await cacheService.setJson(
-      `${CHALLENGE_KEY_PREFIX}${captchaId}`,
-      { answerHash, createdAt: Date.now() },
-      DEFAULT_CAPTCHA_TTL_SECONDS,
-    );
+  function rememberLocalSpent(uid, expiresAtMs) {
+    sweepLocalSpent();
+    localSpent.set(uid, expiresAtMs);
+  }
+
+  function isLocalSpent(uid) {
+    const exp = localSpent.get(uid);
+    if (!exp) return false;
+    if (exp <= Date.now()) {
+      localSpent.delete(uid);
+      return false;
+    }
+    return true;
+  }
+
+  /** Build a signed, self-contained CAPTCHA challenge with zero Redis latency on issue. */
+  function issueChallengeSync() {
+    const code = generateCaptchaCode(5);
+    const uid = crypto.randomBytes(10).toString('hex');
+    const expiresAtMs = Date.now() + DEFAULT_CAPTCHA_TTL_SECONDS * 1000;
+    const sig = signChallenge(uid, expiresAtMs, code, config.captchaSecret);
 
     return {
-      captcha_id: captchaId,
+      captcha_id: `${uid}.${expiresAtMs}.${sig}`,
       image_data_url: renderCaptchaSvg(code),
       expires_in_seconds: DEFAULT_CAPTCHA_TTL_SECONDS,
     };
   }
 
-  async function verifyAndConsume({ captchaId, captchaAnswer }) {
+  async function issueChallenge() {
+    return issueChallengeSync();
+  }
+
+  function parseChallengeId(captchaId) {
     const cleanId = sanitizeTextInput(captchaId);
+    const parts = cleanId.split('.');
+    if (parts.length !== 3) return null;
+    const [uid, expStr, sig] = parts;
+    const expiresAtMs = Number.parseInt(expStr, 10);
+    if (!/^[a-f0-9]{16,32}$/i.test(uid) || !Number.isFinite(expiresAtMs) || !/^[a-f0-9]{32}$/i.test(sig)) {
+      return null;
+    }
+    return { cleanId, uid, expiresAtMs, sig };
+  }
+
+  function mismatchError(message) {
+    return new AppError(400, message, {
+      captcha_mismatch: true,
+      next_challenge: issueChallengeSync(),
+    });
+  }
+
+  async function markSpent(uid, expiresAtMs) {
+    const ttlSeconds = Math.max(1, Math.ceil((expiresAtMs - Date.now()) / 1000));
+    rememberLocalSpent(uid, expiresAtMs);
+    if (typeof cacheService?.claimOnce === 'function') {
+      await cacheService.claimOnce(`${SPENT_KEY_PREFIX}${uid}`, ttlSeconds);
+    } else if (typeof cacheService?.setJson === 'function') {
+      await cacheService.setJson(`${SPENT_KEY_PREFIX}${uid}`, { spent: true }, ttlSeconds);
+    }
+  }
+
+  async function validateChallengeAndAnswer({ captchaId, captchaAnswer }) {
     const cleanAnswer = sanitizeTextInput(captchaAnswer).replace(/\s+/g, '').toUpperCase();
+    const parsed = parseChallengeId(captchaId);
 
-    if (!cleanId || !cleanAnswer) {
-      throw new AppError(400, 'Please enter the security verification code shown in the image.');
+    if (!parsed || !cleanAnswer) {
+      throw mismatchError('Please enter the 5-character security code shown in the image.');
     }
 
-    const stored = await cacheService.consumeOnce(`${CHALLENGE_KEY_PREFIX}${cleanId}`);
-    if (!stored || !stored.answerHash) {
-      throw new AppError(400, 'Security verification code expired or already used. Please try the refreshed code.');
+    const { uid, expiresAtMs, sig } = parsed;
+    if (Date.now() > expiresAtMs) {
+      throw mismatchError('Security code expired. Please enter the refreshed code.');
     }
 
-    const candidateHash = hashAnswer(cleanAnswer, config.captchaSecret);
-    if (!timingSafeEqualStr(candidateHash, stored.answerHash)) {
-      throw new AppError(400, 'Incorrect verification code. Please solve the new code and try again.');
+    if (isLocalSpent(uid)) {
+      throw mismatchError('Security code already used or expired. Please enter the refreshed code.');
+    }
+
+    const expectedSig = signChallenge(uid, expiresAtMs, cleanAnswer, config.captchaSecret);
+    if (!timingSafeEqualStr(expectedSig, sig)) {
+      // Spend immediately so brute-forcing a single challenge image is blocked
+      await markSpent(uid, expiresAtMs);
+      throw mismatchError('Incorrect verification code. A new code has been loaded.');
+    }
+
+    return parsed;
+  }
+
+  async function verifyAndConsume({ captchaId, captchaAnswer }) {
+    const { uid, expiresAtMs } = await validateChallengeAndAnswer({ captchaId, captchaAnswer });
+    const ttlSeconds = Math.max(1, Math.ceil((expiresAtMs - Date.now()) / 1000));
+    const spentKey = `${SPENT_KEY_PREFIX}${uid}`;
+
+    rememberLocalSpent(uid, expiresAtMs);
+
+    const claimed =
+      typeof cacheService?.claimOnce === 'function'
+        ? await cacheService.claimOnce(spentKey, ttlSeconds)
+        : !(await cacheService?.getJson(spentKey))?.hit &&
+          Boolean(await cacheService?.setJson(spentKey, { spent: true }, ttlSeconds));
+
+    if (!claimed) {
+      throw mismatchError('Security code already used or expired. Please enter the refreshed code.');
     }
 
     return true;
   }
 
   /**
-   * Pre-verify CAPTCHA for immediate UI confirmation without removing single-use protection:
-   * a wrong guess consumes/invalidates the challenge immediately so brute-force is blocked,
-   * while a valid check retains the token briefly for final submit consumption.
+   * Instant pre-verify for UI auto-check (< 1ms crypto + L1 spend verification):
+   * wrong guesses invalidate the challenge immediately and return `next_challenge` inline,
+   * while `verifyAndConsume` enforces atomic Redis SET NX on actual submission.
    */
   async function verifyPreview({ captchaId, captchaAnswer }) {
-    const cleanId = sanitizeTextInput(captchaId);
-    const cleanAnswer = sanitizeTextInput(captchaAnswer).replace(/\s+/g, '').toUpperCase();
-
-    if (!cleanId || !cleanAnswer) {
-      throw new AppError(400, 'Please enter the security verification code shown in the image.');
-    }
-
-    const key = `${CHALLENGE_KEY_PREFIX}${cleanId}`;
-    const stored = await cacheService.consumeOnce(key);
-    if (!stored || !stored.answerHash) {
-      throw new AppError(400, 'Security verification code expired or already used. Please solve the new code.');
-    }
-
-    const candidateHash = hashAnswer(cleanAnswer, config.captchaSecret);
-    if (!timingSafeEqualStr(candidateHash, stored.answerHash)) {
-      throw new AppError(400, 'Incorrect verification code. Please try the refreshed code.');
-    }
-
-    await cacheService.setJson(
-      key,
-      { answerHash: stored.answerHash, createdAt: stored.createdAt, preVerified: true },
-      DEFAULT_CAPTCHA_TTL_SECONDS,
-    );
-
+    const { cleanId } = await validateChallengeAndAnswer({ captchaId, captchaAnswer });
     return { ok: true, verified: true, captcha_id: cleanId };
   }
 

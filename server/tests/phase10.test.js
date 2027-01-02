@@ -26,7 +26,10 @@ function createFakeRedisClient() {
     async get(key) {
       return store.has(key) ? store.get(key) : null;
     },
-    async set(key, value) {
+    async set(key, value, ...opts) {
+      if (opts.includes('NX') && store.has(key)) {
+        return null;
+      }
       store.set(key, value);
       return 'OK';
     },
@@ -390,11 +393,11 @@ test('006 migration exists and registration number format builds clean <=29-char
   assert.ok(sql.includes('payment_app'));
 
   const soloId = buildHumanRegistrationNumber({
-    eventName: 'Coding Competition',
+    eventName: 'Hackathon',
     teamName: '',
     fullName: 'Himan Kashyap',
   });
-  assert.match(soloId, /^EZ27-CODING-HIMANKASHYA-[0-9A-F]{4}$/);
+  assert.match(soloId, /^EZ27-HACKATHON-HIMANKASH-[0-9A-F]{4}$/);
   assert.ok(soloId.length <= 29);
 
   const teamId = buildHumanRegistrationNumber({
@@ -528,13 +531,18 @@ test('Multi-event same user, cross-event duplicate UTR blocking, QR invalidation
     });
     assert.equal(wrongCapSubmit.status, 400);
 
-    // Pre-verify endpoint rejects wrong guesses and preserves single-use replay protection
+    // Pre-verify endpoint rejects wrong guesses, returns mismatch flag + inline next_challenge, and blocks replay
     const preBad = await call('GET', 'captcha/challenge');
     const preBadRes = await call('POST', 'captcha/verify', {
       captcha_id: preBad.body.captcha_id,
       captcha_answer: 'WRONG',
     });
     assert.equal(preBadRes.status, 400);
+    assert.equal(preBadRes.body.details?.captcha_mismatch, true);
+    assert.ok(preBadRes.body.details?.next_challenge?.captcha_id);
+    assert.ok(
+      preBadRes.body.details?.next_challenge?.image_data_url?.startsWith('data:image/svg+xml;base64,'),
+    );
 
     // Single user CAN register for two DIFFERENT events using same email + phone!
     const cap1 = await solveCaptcha();

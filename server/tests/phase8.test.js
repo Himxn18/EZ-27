@@ -538,7 +538,7 @@ test('Phase 8 admin dashboard KPIs, paginated filters, CSV export, event CRUD, a
     assert.ok(csvRes.body.includes(`"'=SUM(A1)"`));
     assert.ok(csvRes.body.includes('TECH-01'));
 
-    // 4. Event creation (auto event_code TECH-06) & update (RBAC enforced)
+    // 4. Event creation (auto event_code TECH-08) & update (RBAC enforced)
     assert.equal(
       (await call('POST', 'admin/events', { event_name: 'Hack', event_category: 'Technical', registration_fee: 200 }, verifierToken)).status,
       403,
@@ -550,7 +550,7 @@ test('Phase 8 admin dashboard KPIs, paginated filters, CSV export, event CRUD, a
       superToken,
     );
     assert.equal(createdEv.status, 201);
-    assert.equal(createdEv.body.event_code, 'TECH-06');
+    assert.equal(createdEv.body.event_code, 'TECH-08');
 
     const updEv = await call(
       'PATCH',

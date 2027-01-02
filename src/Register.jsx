@@ -1,25 +1,28 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 const HallTicket = lazy(() => import("./HallTicket.jsx").then((m) => ({ default: m.HallTicket })));
 
 const API = import.meta.env.VITE_API_URL || "";
-export const btn = "rounded-full bg-gradient-to-r from-[#B9C6FF] via-[#B4A4FF] to-[#E9A8D6] px-5 py-2.5 text-sm font-semibold text-[#0B0B1A] disabled:opacity-50 transition hover:opacity-95";
-export const btnGhost = "rounded-full border border-white/20 px-5 py-2.5 text-sm font-medium text-white hover:bg-white/5 disabled:opacity-50 transition";
+export const btn = "ez-btn ez-btn-cta inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm disabled:opacity-50";
+export const btnGhost = "ez-btn ez-btn-violet inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium disabled:opacity-50";
 export const input = "w-full rounded-xl border border-white/15 bg-[#12141C] px-3 py-2.5 text-sm text-white";
-export const box = "rounded-2xl border border-white/10 bg-[#0B0D13] p-5";
-export const font = { fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" };
+export const box = "ez-glass rounded-2xl p-5";
+export const font = { fontFamily: "var(--ez-font-sans)" };
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
-export async function api(path, { body, method, token, blob, headers = {} } = {}) {
-  const signal = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined;
+export async function api(path, { body, method, token, blob, headers = {}, signal: extSignal } = {}) {
+  const signal =
+    extSignal ||
+    (typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined);
   const r = await fetch(`${API}/api/${path}`, {
     method: method || (body !== undefined ? "POST" : "GET"),
     body: body !== undefined ? JSON.stringify(body) : undefined,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token || ""}`, ...headers },
     signal,
   }).catch((err) => {
+    if (err?.name === "AbortError") throw err;
     if (err?.name === "TimeoutError") {
       throw new Error("Request timed out on a slow connection. Please try again.");
     }
@@ -27,7 +30,12 @@ export async function api(path, { body, method, token, blob, headers = {} } = {}
   });
   if (r.ok && blob) return r.blob();
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || "The registration server isn't responding.");
+  if (!r.ok) {
+    const err = new Error(d.error || "The registration server isn't responding.");
+    err.status = r.status;
+    if (d.details) err.details = d.details;
+    throw err;
+  }
   return d;
 }
 
@@ -62,45 +70,111 @@ const feeLabel = (ev, count) => {
 const DUMMY_UTRS = new Set(["123456789012", "012345678901", "987654321098", "123456123456"]);
 const isDummyUtr = (utr) => /^(\d)\1{11}$/.test(utr) || DUMMY_UTRS.has(utr);
 
-function CaptchaField({ challenge, answer, onAnswerChange, onRefresh, disabled = false }) {
-  const [status, setStatus] = useState({ id: null, ok: false, msg: "", checking: false });
+function CaptchaField({
+  challenge,
+  answer,
+  onAnswerChange,
+  onRefresh,
+  onChallengeReplace,
+  externalMismatch = null,
+  onClearExternalMismatch,
+  disabled = false,
+}) {
+  const [status, setStatus] = useState({ id: null, ok: false, checking: false });
+  const [localMismatch, setLocalMismatch] = useState(null);
+  const inputRef = useRef(null);
+  const abortRef = useRef(null);
+
+  useEffect(() => () => { abortRef.current?.abort(); }, []);
+
   const isVerified = Boolean(challenge?.captcha_id && status.id === challenge.captcha_id && status.ok);
-  const inlineErr = challenge?.captcha_id && status.id === challenge.captcha_id ? status.msg : "";
+  const activeMismatch = externalMismatch?.msg ? externalMismatch : localMismatch?.msg ? localMismatch : null;
 
-  const handleChange = (val) => {
-    if (status.id || status.msg || status.ok) {
-      setStatus({ id: null, ok: false, msg: "", checking: false });
-    }
-    onAnswerChange(val);
-  };
-
-  const handleVerify = async () => {
-    if (disabled || status.checking || !challenge?.captcha_id) return;
-    const clean = String(answer || "").trim();
+  const runVerify = async (rawCode, targetId) => {
+    const clean = String(rawCode || "").trim();
+    if (disabled || !targetId) return;
     if (!clean) {
-      return setStatus({ id: challenge.captcha_id, ok: false, msg: "Enter the 5-character code first.", checking: false });
+      setLocalMismatch((prev) => ({ seq: (prev?.seq || 0) + 1, msg: "Enter the 5-character code first." }));
+      return;
     }
-    setStatus({ id: challenge.captcha_id, ok: false, msg: "", checking: true });
+
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+
+    setLocalMismatch(null);
+    onClearExternalMismatch?.();
+    setStatus({ id: targetId, ok: false, checking: true });
+
     try {
       await api("captcha/verify", {
-        body: { captcha_id: challenge.captcha_id, captcha_answer: clean },
+        body: { captcha_id: targetId, captcha_answer: clean },
+        signal: ac.signal,
       });
-      setStatus({ id: challenge.captcha_id, ok: true, msg: "", checking: false });
+      if (ac.signal.aborted) return;
+      setStatus({ id: targetId, ok: true, checking: false });
+      setLocalMismatch(null);
     } catch (x) {
-      setStatus({ id: null, ok: false, msg: x.message || "Incorrect verification code.", checking: false });
-      onRefresh();
+      if (x?.name === "AbortError" || ac.signal.aborted) return;
+      setStatus({ id: null, ok: false, checking: false });
+      setLocalMismatch((prev) => ({
+        seq: (prev?.seq || 0) + 1,
+        msg: x.message || "CAPTCHA didn't match — loaded a new code.",
+      }));
+      onAnswerChange("");
+      if (x.details?.next_challenge && onChallengeReplace) {
+        onChallengeReplace(x.details.next_challenge);
+      } else {
+        onRefresh();
+      }
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  };
+
+  const handleChange = (val) => {
+    const clean = val.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5);
+    setLocalMismatch(null);
+    onClearExternalMismatch?.();
+    if (status.id || status.ok) {
+      setStatus({ id: null, ok: false, checking: false });
+    }
+    onAnswerChange(clean);
+    if (clean.length === 5 && challenge?.captcha_id && !disabled) {
+      runVerify(clean, challenge.captcha_id);
     }
   };
 
   return (
-    <div className="rounded-xl border border-white/15 bg-[#12141C] p-3 space-y-2">
+    <div
+      className={`rounded-xl border p-3 space-y-2 transition-colors duration-200 ${
+        activeMismatch
+          ? "border-rose-500/80 bg-rose-500/[0.06] ring-2 ring-rose-500/20"
+          : isVerified
+          ? "border-emerald-400/50 bg-emerald-400/[0.05]"
+          : "border-[#C4A3FF]/20 bg-[#0B1024]/85"
+      }`}
+    >
       <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
-        <span>Human Verification (CAPTCHA)</span>
+        <div className="flex items-center gap-2">
+          <span>Human Verification (CAPTCHA)</span>
+          {activeMismatch && (
+            <span
+              key={`badge-${activeMismatch.seq}`}
+              className="ez-shake inline-flex items-center gap-1 rounded-full border border-rose-400/60 bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-200"
+            >
+              ✕ Mismatch
+            </span>
+          )}
+        </div>
         <button
           type="button"
           onClick={() => {
-            setStatus({ id: null, ok: false, msg: "", checking: false });
+            abortRef.current?.abort();
+            setStatus({ id: null, ok: false, checking: false });
+            setLocalMismatch(null);
+            onClearExternalMismatch?.();
             onRefresh();
+            requestAnimationFrame(() => inputRef.current?.focus());
           }}
           disabled={disabled || status.checking}
           className="text-[#C4A3FF] underline hover:text-white disabled:opacity-50"
@@ -113,31 +187,35 @@ function CaptchaField({ challenge, answer, onAnswerChange, onRefresh, disabled =
           <img
             src={challenge.image_data_url}
             alt="Security verification code"
-            className="h-14 w-44 rounded-lg border border-white/10 bg-[#0B0D13] object-contain"
+            className={`h-14 w-44 rounded-lg border bg-[#0B1024] object-contain ${
+              activeMismatch ? "border-rose-400/70" : "border-white/15"
+            }`}
           />
         ) : (
-          <div className="grid h-14 w-44 place-items-center rounded-lg border border-white/10 bg-[#0B0D13] text-xs text-zinc-500">
-            Loading code…
-          </div>
+          <div className="ez-skeleton h-14 w-44 rounded-lg" aria-label="Loading security code" />
         )}
         <input
+          ref={inputRef}
           type="text"
-          maxLength={8}
+          maxLength={5}
           autoComplete="off"
           value={answer}
-          onChange={(e) => handleChange(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-          placeholder="Enter 5-char code"
+          onChange={(e) => handleChange(e.target.value)}
+          placeholder="5-char code"
           aria-label="Enter security verification code"
-          className={`${input} flex-1 min-w-32 font-mono uppercase tracking-widest`}
+          aria-invalid={Boolean(activeMismatch)}
+          className={`${input} flex-1 min-w-32 font-mono uppercase tracking-widest ${
+            activeMismatch ? "border-rose-400/80 ring-1 ring-rose-400/30" : ""
+          }`}
         />
         {isVerified ? (
-          <span className="inline-flex shrink-0 items-center rounded-xl border border-emerald-400/40 bg-emerald-400/15 px-3 py-2 text-xs font-semibold text-emerald-300">
+          <span className="ez-btn-success inline-flex shrink-0 items-center rounded-xl border px-3 py-2 text-xs font-semibold">
             ✓ Verified
           </span>
         ) : (
           <button
             type="button"
-            onClick={handleVerify}
+            onClick={() => runVerify(answer, challenge?.captcha_id)}
             disabled={disabled || status.checking || !challenge?.captcha_id}
             className={`${btnGhost} shrink-0 px-4 py-2.5 text-xs`}
           >
@@ -145,13 +223,17 @@ function CaptchaField({ challenge, answer, onAnswerChange, onRefresh, disabled =
           </button>
         )}
       </div>
-      {inlineErr ? (
-        <p className="text-[11px] text-rose-300">{inlineErr}</p>
+      {activeMismatch ? (
+        <p key={`err-${activeMismatch.seq}`} role="status" className="ez-shake text-[11px] font-medium text-rose-300">
+          ✗ {activeMismatch.msg}
+        </p>
       ) : (
-        <p className="text-[11px] text-zinc-500">
+        <p className="text-[11px] text-zinc-400">
           {isVerified
-            ? "Security code verified — complete the form below to submit."
-            : "Click Verify to confirm the code, or submit directly below."}
+            ? "✓ Security code verified — ready to submit."
+            : status.checking
+            ? "Verifying security code…"
+            : "Type all 5 characters to auto-verify instantly."}
         </p>
       )}
     </div>
@@ -165,6 +247,7 @@ export function RegisterHost() {
   const [draft, setDraft] = useState(null);
   const [regCaptcha, setRegCaptcha] = useState(null);
   const [regCaptchaAns, setRegCaptchaAns] = useState("");
+  const [regCapMismatch, setRegCapMismatch] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -184,6 +267,7 @@ export function RegisterHost() {
       setDraft(null);
       setRegCaptcha(null);
       setRegCaptchaAns("");
+      setRegCapMismatch(null);
       setErr("");
       setBusy(false);
       api("events").then(setEvents).catch((x) => setErr(x.message));
@@ -234,16 +318,19 @@ export function RegisterHost() {
       return setErr("Enter names for all team members.");
     }
     setDraft({ ...data, members: list.map((m) => m.trim()) });
+    setRegCapMismatch(null);
     loadRegCaptcha();
   };
 
   const confirmAndPay = async () => {
     if (busy || !draft) return;
     if (!regCaptcha?.captcha_id || !regCaptchaAns.trim()) {
+      setRegCapMismatch((p) => ({ seq: (p?.seq || 0) + 1, msg: "Enter the 5-character code shown above." }));
       return setErr("Please enter the security verification code before continuing.");
     }
     setBusy(true);
     setErr("");
+    setRegCapMismatch(null);
     try {
       const r = await api("registrations", {
         body: {
@@ -260,7 +347,16 @@ export function RegisterHost() {
     } catch (x) {
       setErr(x.message);
       setBusy(false);
-      loadRegCaptcha();
+      const isCapErr = x.details?.captcha_mismatch || /verification code|security code/i.test(x.message || "");
+      if (isCapErr) {
+        setRegCapMismatch((p) => ({ seq: (p?.seq || 0) + 1, msg: x.message || "CAPTCHA didn't match — loaded a new code." }));
+      }
+      if (x.details?.next_challenge) {
+        setRegCaptcha(x.details.next_challenge);
+        setRegCaptchaAns("");
+      } else {
+        loadRegCaptcha();
+      }
     }
   };
 
@@ -311,11 +407,14 @@ export function RegisterHost() {
             answer={regCaptchaAns}
             onAnswerChange={setRegCaptchaAns}
             onRefresh={loadRegCaptcha}
+            onChallengeReplace={(next) => { setRegCaptcha(next); setRegCaptchaAns(""); }}
+            externalMismatch={regCapMismatch}
+            onClearExternalMismatch={() => setRegCapMismatch(null)}
             disabled={busy}
           />
-          {err && !(showPaymentPanel && qrSession && paymentStepUnlocked) && (
-          <p role="alert" className="text-sm text-rose-300">{err}</p>
-        )}
+          {err && (
+            <p role="alert" className="text-sm text-rose-300">{err}</p>
+          )}
           <div className="flex flex-col gap-3 sm:flex-row">
             <button type="button" className={btnGhost} disabled={busy} onClick={() => setDraft(null)}>Back to edit</button>
             <button
@@ -345,7 +444,17 @@ export function RegisterHost() {
             </div>
             <button type="button" onClick={() => setId(null)} aria-label="Close">✕</button>
           </div>
-          {!ev && !err && <p className="sm:col-span-2">Loading event details…</p>}
+          {!ev && !err && (
+            <div className="sm:col-span-2 grid gap-3 sm:grid-cols-2" aria-label="Loading event details">
+              <div className="ez-skeleton h-12 rounded-xl" />
+              <div className="ez-skeleton h-12 rounded-xl" />
+              <div className="ez-skeleton h-12 rounded-xl" />
+              <div className="ez-skeleton h-12 rounded-xl" />
+              <div className="ez-skeleton h-12 rounded-xl" />
+              <div className="ez-skeleton h-12 rounded-xl" />
+              <div className="ez-skeleton sm:col-span-2 h-11 rounded-full" />
+            </div>
+          )}
           {ev && !open && <p className="sm:col-span-2">Registration for this event isn't open yet. Check back soon.</p>}
           {open && <>
             {field("name", "Full name")}
@@ -430,6 +539,7 @@ export function Status() {
   const [declarationChecked, setDeclarationChecked] = useState(false);
   const [utrCaptcha, setUtrCaptcha] = useState(null);
   const [utrCaptchaAns, setUtrCaptchaAns] = useState("");
+  const [utrCapMismatch, setUtrCapMismatch] = useState(null);
   const [txDate, setTxDate] = useState(todayIsoIst);
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [err, setErr] = useState("");
@@ -521,6 +631,7 @@ export function Status() {
   const unlockPaymentForm = () => {
     if (unlockWaitSecs > 0 || secondsLeft === 0) return;
     setErr("");
+    setUtrCapMismatch(null);
     setPaymentStepUnlocked(true);
     loadUtrCaptcha();
   };
@@ -542,10 +653,12 @@ export function Status() {
       return setErr("Confirm the payment declaration checkbox before submitting your UTR.");
     }
     if (!utrCaptcha?.captcha_id || !utrCaptchaAns.trim()) {
+      setUtrCapMismatch((p) => ({ seq: (p?.seq || 0) + 1, msg: "Enter the 5-character security code above." }));
       return setErr("Enter the security verification code.");
     }
     setBusy(true);
     setErr("");
+    setUtrCapMismatch(null);
     try {
       const updated = await api(`registrations/${encodeURIComponent(id)}/submit-payment`, {
         token,
@@ -568,7 +681,16 @@ export function Status() {
       setDeclarationChecked(false);
     } catch (x) {
       setErr(x.message);
-      loadUtrCaptcha();
+      const isCapErr = x.details?.captcha_mismatch || /verification code|security code/i.test(x.message || "");
+      if (isCapErr) {
+        setUtrCapMismatch((p) => ({ seq: (p?.seq || 0) + 1, msg: x.message || "CAPTCHA didn't match — loaded a new code." }));
+      }
+      if (x.details?.next_challenge) {
+        setUtrCaptcha(x.details.next_challenge);
+        setUtrCaptchaAns("");
+      } else {
+        loadUtrCaptcha();
+      }
     } finally {
       setBusy(false);
     }
@@ -602,18 +724,56 @@ export function Status() {
     stateKey !== "PAID";
 
   return (
-    <main className="min-h-screen bg-[#07080A] p-4 text-zinc-300" style={font}>
+    <main className="min-h-screen bg-[#0B1024] p-4 text-zinc-300" style={font}>
       <div className={`${box} mx-auto ${paid ? "max-w-3xl" : "max-w-xl"} space-y-4`}>
-        <h1 className={`text-xl font-semibold ${r ? meta.tone : "text-white"}`}>
-          {r ? meta.title : "Loading your registration…"}
-        </h1>
-
-        {paid && r ? (
-          <Suspense fallback={<div className="p-4 text-xs text-zinc-400">Loading Interactive Hall Ticket…</div>}>
-            <HallTicket r={r} token={token} onReceipt={receipt} onError={setErr} />
-          </Suspense>
+        {!r && !err ? (
+          <div className="space-y-4" aria-label="Loading registration">
+            <div className="ez-skeleton h-7 w-3/4 rounded-xl" />
+            <div className="ez-skeleton h-52 w-full rounded-2xl" />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="ez-skeleton h-10 rounded-xl" />
+              <div className="ez-skeleton h-10 rounded-xl" />
+              <div className="ez-skeleton h-10 rounded-xl" />
+              <div className="ez-skeleton h-10 rounded-xl" />
+            </div>
+            <div className="ez-skeleton h-11 w-40 rounded-full" />
+          </div>
         ) : (
           <>
+            <h1 className={`text-xl font-semibold ${r ? meta.tone : "text-white"}`}>
+              {r ? meta.title : "Registration Unavailable"}
+            </h1>
+
+            {paid && r ? (
+              <Suspense
+                fallback={
+                  <div className="space-y-3" aria-label="Loading Interactive Hall Ticket">
+                    <div className="ez-skeleton h-56 w-full rounded-2xl" />
+                    <div className="ez-skeleton h-11 w-44 rounded-full" />
+                  </div>
+                }
+              >
+                <HallTicket r={r} token={token} onReceipt={receipt} onError={setErr} />
+              </Suspense>
+            ) : (
+              <>
+                {showPaymentPanel && qrBusy && !qrSession && (
+                  <section className="rounded-2xl border border-[#C4A3FF]/25 bg-[#121A36]/75 p-4 space-y-4" aria-label="Generating dynamic UPI QR">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="ez-skeleton h-5 w-48 rounded-lg" />
+                      <div className="ez-skeleton h-6 w-28 rounded-full" />
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-[12.5rem_1fr] items-center">
+                      <div className="ez-skeleton mx-auto h-48 w-48 rounded-2xl" />
+                      <div className="space-y-2.5">
+                        <div className="ez-skeleton h-4 w-44 rounded" />
+                        <div className="ez-skeleton h-4 w-56 rounded" />
+                        <div className="ez-skeleton h-4 w-40 rounded" />
+                        <div className="ez-skeleton h-14 w-full rounded-xl" />
+                      </div>
+                    </div>
+                  </section>
+                )}
             {stateKey === "REVIEW" && (
               <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3.5 text-xs text-amber-100 space-y-1">
                 <div className="font-semibold text-amber-300">
@@ -685,8 +845,8 @@ export function Status() {
                             <span className="text-zinc-500">UPI ID:</span>{" "}
                             <b className="font-mono text-white">{qrSession.payee_upi_id}</b>
                           </span>
-                          <button type="button" onClick={copyUpi} className="rounded-md border border-white/15 px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/10">
-                            {copiedUpi ? "Copied" : "Copy"}
+                          <button type="button" onClick={copyUpi} className={`ez-btn rounded-md border px-2.5 py-1 text-[11px] font-medium ${copiedUpi ? "ez-btn-success" : "border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10"}`}>
+                            {copiedUpi ? "✓ Copied" : "Copy"}
                           </button>
                         </div>
                         <div>
@@ -830,6 +990,9 @@ export function Status() {
                         answer={utrCaptchaAns}
                         onAnswerChange={(v) => { setErr(""); setUtrCaptchaAns(v); }}
                         onRefresh={loadUtrCaptcha}
+                        onChallengeReplace={(next) => { setUtrCaptcha(next); setUtrCaptchaAns(""); }}
+                        externalMismatch={utrCapMismatch}
+                        onClearExternalMismatch={() => setUtrCapMismatch(null)}
                         disabled={busy}
                       />
                     </div>
@@ -900,11 +1063,16 @@ export function Status() {
           </>
         )}
 
-        {err && !(showPaymentPanel && qrSession && paymentStepUnlocked) && (
+        {r && err && !(showPaymentPanel && qrSession && paymentStepUnlocked) && (
+          <p role="alert" className="text-sm text-rose-300">{err}</p>
+        )}
+        {!r && err && (
           <p role="alert" className="text-sm text-rose-300">{err}</p>
         )}
         <p className="text-xs text-zinc-500 print:hidden">Bookmark this page to view your Hall Ticket anytime. Help: esplendidez27@gmail.com</p>
         <a href="/" className="inline-block text-sm underline print:hidden">Back to the festival site</a>
+          </>
+        )}
       </div>
     </main>
   );

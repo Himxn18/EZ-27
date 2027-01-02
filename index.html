@@ -5,26 +5,47 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#07080A" />
+  <meta name="theme-color" content="#0B1024" />
   <title>ESPLENDIDEZ '27 — Engineering Fest, USTM</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Cormorant+Garamond:ital,wght@1,600&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400..800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400..800&display=swap"
     rel="stylesheet"
     media="print"
     onload="this.media='all'"
   />
   <noscript>
     <link
-      href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Cormorant+Garamond:ital,wght@1,600&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400..800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400..800&display=swap"
       rel="stylesheet"
     />
   </noscript>
 </head>
 
-<body>
-  <div id="root"></div>
+<body style="background:#0B1024;color:#E2E8F0">
+  <div id="root">
+    <!-- Initial Dusk-Violet Skeleton Shell before React hydrates (prevents blank screen) -->
+    <style>
+      @keyframes ezBootPulse{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+      .ez-boot-s{position:relative;overflow:hidden;background:#121A36;border:1px solid rgba(196,163,255,.16);border-radius:16px}
+      .ez-boot-s::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(109,61,242,.24),rgba(196,163,255,.16),transparent);animation:ezBootPulse 1.3s ease infinite}
+      .ez-boot-wrap{min-height:100vh;padding:16px;max-width:1152px;margin:0 auto;display:flex;flex-direction:column;gap:24px;box-sizing:border-box}
+      .ez-boot-nav{height:58px;border-radius:9999px}
+      .ez-boot-hero{height:110px;width:min(680px,92%);border-radius:24px}
+      .ez-boot-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+      .ez-boot-card{height:180px;border-radius:24px}
+    </style>
+    <div class="ez-boot-wrap" aria-hidden="true">
+      <div class="ez-boot-s ez-boot-nav"></div>
+      <div class="ez-boot-s ez-boot-hero"></div>
+      <div class="ez-boot-grid">
+        <div class="ez-boot-s ez-boot-card"></div>
+        <div class="ez-boot-s ez-boot-card"></div>
+        <div class="ez-boot-s ez-boot-card"></div>
+      </div>
+    </div>
+  </div>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 

@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Hero from "./Hero";
+import SkyStage from "./SkyStage";
 import ThemeToggle from "./ThemeToggle";
 import FooterStage from "./Footerstage";
 import Preloader from "./Preloader";
@@ -39,9 +40,9 @@ const CONFIG = {
 const API = import.meta.env.VITE_API_URL || "";
 
 const STATS = [
-  { icon: Users, value: "5,000+", label: "Visitors" },
-  { icon: Gamepad2, value: "₹20,000", label: "BGMI + RC24 Pool" },
-  { icon: Cpu, value: "24", label: "Open events" },
+  { icon: Users, value: "45K+", label: "Visitors" },
+  { icon: Trophy, value: "₹3 Lakhs", label: "Overall Prize Pool" },
+  { icon: Cpu, value: "26", label: "Open events" },
   { icon: Building2, value: "40+", label: "Universities" },
 ];
 
@@ -60,11 +61,13 @@ const EVENTS = [
   { id: 30, cat: "Esports", name: "RC24", image: "/events/rc24.webp", badge: "Free · ₹20K Pool", prizePool: "₹20,000 Combined Pool (BGMI + RC24)", note: "No registration fee", hype: "Skyline sixes, deadly yorkers, and nerve-shredding chases — step onto the pitch for the ₹20,000 BGMI + RC24 pool." },
   { id: 12, cat: "Esports", name: "FIFA", image: "/events/fifa.webp", badge: "Entry fee ₹250", note: "Entry fee ₹250", hype: "Clean skill moves, top-bins curlers, and clutch penalties — command the pitch solo and stun rivals." },
   { id: 24, cat: "Esports", name: "E - Football", image: "/events/efootball.webp", badge: "Entry fee ₹250", note: "Entry fee ₹250", hype: "Lightning counters, pinpoint through-balls, and 1v1 mastery — silence the bracket one goal at a time." },
-  { id: 13, cat: "Technical", name: "Coding Competition", image: "/events/coding.webp", badge: "Entry fee ₹300", note: "Entry fee ₹300", hype: "Clean algorithms, blazing runtime, and sharp problem-solving — outcode the field and top the board." },
+  { id: 13, cat: "Technical", name: "Hackathon", image: "/events/coding.webp", badge: "Entry fee ₹300", note: "Team up to 4 · ₹300", hype: "Rapid prototyping, clean algorithms, and sharp problem-solving — outbuild the field and top the board." },
   { id: 25, cat: "Technical", name: "Build-o-mania", image: "/events/build-o-mania.webp", badge: "Team fee ₹300", note: "Team fee ₹300", hype: "Think wild, prototype fast, and engineer something unforgettable right under the pressure clock." },
   { id: 26, cat: "Technical", name: "Ideathon", image: "/events/ideathon.webp", badge: "Team fee ₹400", note: "Team fee ₹400", hype: "Pitch bold ideas built for the real world — turn spark-of-genius concepts into standout ventures." },
   { id: 27, cat: "Technical", name: "Circuit Building", image: "/events/circuit-building.webp", badge: "Team fee ₹350", note: "Team fee ₹350", hype: "Trace faults at speed, solder with precision, and bring complex circuits roaring back to life." },
-  { id: 15, cat: "Technical", name: "Robotics", image: "/events/robot-war.webp", badge: "Open arena", note: "Robotics showcase & arena", hype: "Metal meets adrenaline — unleash custom-built machines into a high-voltage engineering showdown." },
+  { id: 31, cat: "Technical", name: "Robo Soccer", image: "/events/robot-war.webp", badge: "Team fee ₹400", note: "Team fee ₹400 (max 4 members)", hype: "Tight wheel control, custom drive trains, and robotic strikes — engineer your bot to own the soccer arena." },
+  { id: 32, cat: "Technical", name: "Robo Sumo", image: "/events/robot-war.webp", badge: "Team fee ₹400", note: "Team fee ₹400 (max 4 members)", hype: "High-torque motors, wedge armor, and ring domination — push rival bots out to claim the dohyo crown." },
+  { id: 33, cat: "Technical", name: "LFR", image: "/events/robot-war.webp", badge: "Team fee ₹400", note: "Team fee ₹400 (max 4 members)", hype: "Calibrated IR arrays, PID precision, and blistering lap speeds along the autonomous line-follower track." },
   { id: 16, cat: "Literary", name: "Debate", image: "/events/debate.webp", badge: "Entry fee ₹300", note: "Entry fee ₹300", hype: "Razor wit, fearless rebuttals, and commanding presence — own the floor argument by argument." },
   { id: 17, cat: "Literary", name: "Quiz", image: "/events/quiz.webp", badge: "Entry fee ₹350", note: "Entry fee ₹350", hype: "Rapid-fire twists across tech, pop culture, and world lore — hit the buzzer first and steal the round." },
   { id: 18, cat: "Cultural", name: "Dance Competition", image: "/events/dance.webp", badge: "Solo ₹400 · Group ₹600", note: "Solo ₹400 · Group ₹600", hype: "Electrifying choreography, thunderous drops, and mainstage energy that pulls the whole campus out of their seats." },
@@ -77,9 +80,9 @@ const EVENTS = [
 const SCHEDULE = [
   {
     day: "Day 1", theme: "Opening", items: [
-      ["Morning", "Opening Ceremony & Check-in", Sparkles, true], ["Forenoon", "Chess & Coding rounds", Code],
+      ["Morning", "Opening Ceremony & Check-in", Sparkles, true], ["Forenoon", "Chess & Hackathon rounds", Code],
       ["Afternoon", "BGMI · Mobile Legends · RC24 · FIFA", Gamepad2],
-      ["Evening", "Robotics · Build-o-mania · Circuit Building", Cpu], ["Evening", "Singing · Fashion selection", Mic],
+      ["Evening", "Robo Soccer · Robo Sumo · LFR · Build-o-mania · Circuit Building", Cpu], ["Evening", "Singing · Fashion selection", Mic],
       ["Night", "The Golden Night", Star, true], ["Night", "Influencer talk", Users]]
   },
   {
@@ -109,11 +112,11 @@ const NAV = ["Home", "Events", "Schedule", "About", "Partners", "Contact"];
 const waLink = (p) => `https://wa.me/${p}?text=${encodeURIComponent(CONFIG.waMessage)}`;
 const regProps = CONFIG.registerUrl ? { href: CONFIG.registerUrl, target: "_blank", rel: "noreferrer" } : { href: "#events" };
 
-/* ============ Style tokens ============ */
-const silver = "bg-gradient-to-r from-white via-zinc-100 to-[#B8C2FF] bg-clip-text text-transparent";
-const card = "rounded-2xl border border-white/[0.12] bg-white/[0.04] backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_16px_44px_-22px_rgba(168,85,247,0.3)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#C4A3FF]/45 hover:bg-white/[0.065]";
-const btnGold = "inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#B9C6FF] via-[#B4A4FF] to-[#E9A8D6] px-6 py-3 text-sm font-semibold text-[#0B0B1A] shadow-[0_10px_30px_-10px_rgba(196,163,255,0.55)] transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-[0_16px_38px_-10px_rgba(196,163,255,0.75)]";
-const btnGhost = "inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.03] backdrop-blur-md px-6 py-3 text-sm font-medium text-white transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#C4A3FF]/60 hover:bg-white/[0.08]";
+/* ============ Style tokens (60% Dusk · 30% Violet · 10% Orange) ============ */
+const silver = "bg-gradient-to-r from-white via-[#F1EEFF] to-[#C4A3FF] bg-clip-text text-transparent";
+const card = "ez-glass rounded-2xl transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#C4A3FF]/50 hover:bg-[#131C3F]/80";
+const btnGold = "ez-btn ez-btn-cta inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm";
+const btnGhost = "ez-btn ez-btn-violet inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm";
 
 const Instagram = ({ size = 16 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -169,10 +172,10 @@ function SectionHead({ n, title, sub, scribble }) {
     <Reveal>
       <div className="relative">
         <span className="pointer-events-none absolute -left-2 -top-10 select-none text-[8rem] font-extrabold leading-none sm:text-[11rem]" style={{ WebkitTextStroke: "1px rgba(255,255,255,0.08)", color: "transparent" }} aria-hidden="true">{n}</span>
-        <div className="relative flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h2 className={`text-4xl font-semibold tracking-tight sm:text-5xl ${silver}`}>{title}</h2>
+        <div className="relative flex flex-wrap items-baseline gap-x-4 gap-y-2">
+          <h2 className={`text-3xl font-bold tracking-tight sm:text-5xl ${silver}`}>{title}</h2>
           {scribble && (
-            <span className="rotate-[-2deg] text-xl text-[#C4A3FF]/85 sm:text-2xl" style={{ fontFamily: "'Caveat', cursive" }}>
+            <span className="ez-label text-[#C4A3FF]/90" style={{ fontFamily: "var(--ez-font-mono)" }}>
               {scribble}
             </span>
           )}
@@ -249,7 +252,7 @@ function Headliner() {
         <div className="beam absolute -top-8 left-[14%] h-[135%] w-48 blur-md transition-colors duration-700" style={{ clipPath: "polygon(42% 0,58% 0,100% 100%,0 100%)", background: `linear-gradient(to bottom, ${mood.c1}40, transparent)` }} aria-hidden="true" />
         <div className="beam absolute -top-8 right-[12%] h-[135%] w-52 blur-md [animation-direction:alternate-reverse] transition-colors duration-700" style={{ clipPath: "polygon(42% 0,58% 0,100% 100%,0 100%)", background: `linear-gradient(to bottom, ${mood.c3}42, transparent)` }} aria-hidden="true" />
 
-        <div className="relative flex min-h-[22rem] flex-col justify-between gap-6 p-5 sm:p-8 lg:p-10">
+        <div className="relative flex min-h-[22rem] flex-col justify-between gap-6 p-4 sm:p-6 lg:p-8">
           {/* Top interactive mood & acoustic meter */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -313,10 +316,9 @@ function Headliner() {
                 <button
                   type="button"
                   onClick={dropHype}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold text-[#090A10] transition active:scale-95"
-                  style={{ background: `linear-gradient(90deg, ${mood.c1}, ${mood.c2}, ${mood.c3})` }}
+                  className={`ez-btn ${surge ? "ez-btn-success" : "ez-btn-cta"} inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold`}
                 >
-                  <Flame size={13} /> Drop Hype ({hype})
+                  <Flame size={13} /> {surge ? `✓ Hype Dropped (${hype})` : `Drop Hype (${hype})`}
                 </button>
                 <a
                   href={`https://instagram.com/${OFFICIAL.insta}`}
@@ -366,11 +368,16 @@ function UpdatesSign() {
                 {[0, 1, 2, 3].map((k) => TICKER.map((t) => <span key={`${k}-${t}`} className="flex items-center gap-10">{t}<Sparkles size={12} className="text-[#C4A3FF]" /></span>))}
               </div>
             </div>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <button onClick={() => setLit(!lit)} aria-pressed={lit} className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-400/60">
-                <Lightbulb size={14} className={lit ? "text-[#F2A6D0]" : "text-zinc-400"} /> {lit ? "Lights on" : "Tap to switch the lights on"}
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+              <button
+                type="button"
+                onClick={() => setLit(!lit)}
+                aria-pressed={lit}
+                className={`ez-btn ${lit ? "ez-btn-success" : "ez-btn-violet"} inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold`}
+              >
+                <Lightbulb size={14} className={lit ? "text-emerald-200" : "text-[#C4A3FF]"} /> {lit ? "✓ Lights on" : "Tap to switch the lights on"}
               </button>
-              <span className="rotate-[-2deg] text-base text-[#E7D4FF]/75" style={{ fontFamily: "'Caveat', cursive" }}>
+              <span className="ez-label text-[#C4A3FF]/85" style={{ fontFamily: "var(--ez-font-mono)" }}>
                 psst — try tapping the bulbs above
               </span>
             </div>
@@ -423,7 +430,7 @@ const CAT_SUB = {
 const EV_ICON = {
   Futsal: Target, "Tug of War": Flag, Badminton: Zap, Volleyball: Medal, "Arm Wrestling": Swords, "Power Lifting": Dumbbell, Chess: Brain,
   BGMI: Crosshair, "Mobile Legends": Swords, RC24: Trophy, FIFA: Gamepad2, "E - Football": Gamepad2,
-  "Coding Competition": Code, "Build-o-mania": Wrench, Ideathon: Lightbulb, "Circuit Building": Cpu, Robotics: Bot,
+  Hackathon: Code, "Build-o-mania": Wrench, Ideathon: Lightbulb, "Circuit Building": Cpu, "Robo Soccer": Bot, "Robo Sumo": Swords, LFR: Zap,
   Debate: BookOpen, Quiz: Brain, "Dance Competition": Music, "Singing Competition": Mic, "Fashion Show": Shirt, Cosplay: Crown, "Golden Night": Sparkles,
 };
 const CAT_LIST = CATEGORIES.slice(1);
@@ -614,9 +621,9 @@ function CategoryTile({ cat, big, paused3d = false, onOpen }) {
       onPointerLeave={leave}
       onClick={() => { preloadCategoryImages(cat); onOpen(); }}
       aria-label={`Open ${cat} events`}
-      className="tilt group relative block h-full w-full min-w-0 rounded-3xl p-px text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C4A3FF] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
-      style={{ background: `linear-gradient(135deg,${c1}88,rgba(255,255,255,0.12) 45%,${c2}77)` }}>
-      <span className="relative flex h-full min-h-[16.5rem] w-full min-w-0 flex-col overflow-hidden rounded-[calc(1.5rem-1px)] bg-[#0B0D13]/92 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl sm:p-7">
+      className="tilt group relative block h-full w-full min-w-0 rounded-3xl p-px text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#FF6B2B] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985]"
+      style={{ background: `linear-gradient(135deg,${c1}88,rgba(196,163,255,0.2) 45%,${c2}77)` }}>
+      <span className="relative flex h-full min-h-[16.5rem] w-full min-w-0 flex-col overflow-hidden rounded-[calc(1.5rem-1px)] bg-[#0B1024]/88 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl sm:p-6">
         {/* Minimal side-by-side vertical glowing rim beams */}
         <span aria-hidden="true" className="edge-glow-l pointer-events-none absolute left-0 top-6 h-24 w-[2px] rounded-full blur-[0.5px]" style={{ background: `linear-gradient(to bottom, transparent, ${c1}, transparent)` }} />
         <span aria-hidden="true" className="edge-glow-r pointer-events-none absolute right-0 bottom-6 h-24 w-[2px] rounded-full blur-[0.5px]" style={{ background: `linear-gradient(to bottom, transparent, ${c2}, transparent)` }} />
@@ -685,7 +692,7 @@ function EventBanner({ ev }) {
           />
           <div className="pointer-events-none absolute inset-0 bg-[#090B11]/55" aria-hidden="true" />
           {!ready && (
-            <div className="pointer-events-none absolute inset-4 rounded-xl bg-white/[0.04] animate-pulse" aria-hidden="true" />
+            <div className="ez-skeleton pointer-events-none absolute inset-4 rounded-xl" aria-hidden="true" />
           )}
           <img
             src={src}
@@ -866,36 +873,36 @@ function Footer({ onOpenCat, onOpenLegal }) {
         ))}
       </div>
 
-      <div className="relative mx-auto max-w-6xl px-6">
-        <div className="rounded-[2rem] bg-gradient-to-r from-[#9BB4FF]/70 via-white/10 to-[#F2A6D0]/70 p-px shadow-[0_0_80px_-24px_rgba(196,163,255,0.7)]">
-          <div className="relative flex flex-col items-start justify-between gap-8 overflow-hidden rounded-[calc(2rem-1px)] bg-[#0B0C12]/95 px-7 py-10 sm:px-12 sm:py-12 lg:flex-row lg:items-center">
-            <div className="flowbg pointer-events-none absolute inset-0 opacity-30" style={{ backgroundImage: "linear-gradient(120deg,#12152B,#2A1F4D 30%,#3A1F44 55%,#12152B 80%)" }} aria-hidden="true" />
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
+        <div className="rounded-[2rem] bg-gradient-to-r from-[#6D3DF2]/75 via-[#C4A3FF]/35 to-[#FF6B2B]/70 p-px shadow-[0_0_80px_-24px_rgba(109,61,242,0.75)]">
+          <div className="relative flex flex-col items-start justify-between gap-8 overflow-hidden rounded-[calc(2rem-1px)] bg-[#0B1024]/92 px-6 py-8 sm:px-12 sm:py-12 lg:flex-row lg:items-center">
+            <div className="flowbg pointer-events-none absolute inset-0 opacity-30" style={{ backgroundImage: "linear-gradient(120deg,#0B1024,#2A1A5E 35%,#3C1E42 60%,#0B1024 85%)" }} aria-hidden="true" />
             <div className="relative max-w-xl">
-              <span className="inline-block rotate-[-1.5deg] text-xl text-[#E9A8D6]" style={{ fontFamily: "'Caveat', cursive" }}>see you at the arena —</span>
-              <h3 className="ez-grad mt-1 pb-1 text-3xl font-bold leading-tight sm:text-5xl">The stage is set. Your team is next.</h3>
-              <p className="mt-3 text-zinc-300">Pick an event, register your squad in under two minutes, and receive your QR Hall Ticket straight to your inbox.</p>
+              <span className="ez-label inline-block text-[#FF8E42]" style={{ fontFamily: "var(--ez-font-mono)" }}>see you at the arena —</span>
+              <h3 className="ez-grad mt-2 pb-1 text-3xl font-bold leading-tight sm:text-5xl">The stage is set. Your team is next.</h3>
+              <p className="ez-body mt-4 text-[#E2E8F0]">Pick an event, register your squad in under two minutes, and receive your QR Hall Ticket straight to your inbox.</p>
             </div>
-            <div className="relative flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+            <div className="relative flex w-full flex-col gap-4 sm:w-auto sm:flex-row">
               <a {...regProps} className={btnGold}>Register now <ArrowUpRight size={16} /></a>
               <a href={waLink(COORDINATORS[0].phone)} target="_blank" rel="noreferrer" className={btnGhost}><MessageCircle size={16} /> Ask a coordinator</a>
             </div>
           </div>
         </div>
 
-        <div className="mt-20 grid gap-12 md:grid-cols-12">
+        <div className="mt-16 grid gap-12 md:grid-cols-12">
           <div className="md:col-span-5">
             <div className="flex items-center gap-3">
               <Logo className="h-14" fallback={false} />
               <p className="ez-static text-2xl font-extrabold tracking-wide">ESPLENDIDEZ '27</p>
             </div>
-            <p className="mt-4 max-w-sm text-sm leading-relaxed text-zinc-400">{CONFIG.tagline}</p>
-            <p className="mt-3 text-lg text-[#C4A3FF]/85" style={{ fontFamily: "'Caveat', cursive" }}>
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-zinc-300">{CONFIG.tagline}</p>
+            <p className="mt-4 text-xs uppercase tracking-[0.18em] text-[#C4A3FF]/85" style={{ fontFamily: "var(--ez-font-mono)" }}>
               built between late-night classes, chai runs &amp; loud speakers at USTM
             </p>
-            <div className="mt-6 flex gap-3">
+            <div className="mt-6 flex gap-4">
               {socials.map((s) => (
                 <a key={s.label} href={s.href} aria-label={s.label} {...(s.ext ? { target: "_blank", rel: "noreferrer" } : {})}
-                  className="group relative grid h-11 w-11 place-items-center rounded-full border border-white/15 text-zinc-300 transition-all duration-300 hover:-translate-y-1 hover:border-[#C4A3FF]/70 hover:text-white hover:shadow-[0_0_28px_-4px_rgba(196,163,255,0.8)]">
+                  className="ez-btn ez-btn-violet group relative grid h-11 w-11 place-items-center rounded-full">
                   {s.el}
                 </a>
               ))}
@@ -1097,6 +1104,259 @@ function LegalModal({ activeTab = "terms", onTabChange, onClose }) {
   );
 }
 
+const PRIZE_SIGHTS = [
+  {
+    key: "overall",
+    label: "Overall Pool",
+    headline: "₹3,00,000",
+    sub: "₹3 Lakhs+ combined prize pool, championships & trophies across all 26 events",
+    pct: 100,
+    highlights: ["26 Competitions", "5 Major Arenas", "Official Trophies & Honors"],
+  },
+  {
+    key: "esports",
+    label: "Esports · BGMI+RC24",
+    headline: "₹20,000 Pool",
+    sub: "Featured ₹20,000 BGMI + RC24 esports pool plus FIFA, ML & E-Football titles",
+    pct: 78,
+    highlights: ["BGMI & RC24 Featured Pool", "Free Entry Arenas", "Squad Showdowns"],
+  },
+  {
+    key: "tech",
+    label: "Tech & Robo",
+    headline: "7 Tech Arenas",
+    sub: "Hackathon, Robo Soccer, Robo Sumo, LFR, Build-o-mania, Ideathon & Circuit Building",
+    pct: 84,
+    highlights: ["Robotics Trio (₹400)", "Hackathon & Ideathon", "Hardware + Code"],
+  },
+  {
+    key: "culture",
+    label: "Sports & Stage",
+    headline: "14 Fields & Stage",
+    sub: "Trophies, honours & finals spanning 7 Sports, 5 Cultural showcases & 2 Literary battles",
+    pct: 90,
+    highlights: ["Floodlit Turf Sports", "Runway & Mainstage", "Debate & Quiz"],
+  },
+];
+
+const VISITOR_WAVES = [
+  {
+    key: "total",
+    label: "All 3 Days",
+    count: "45,000+",
+    tag: "45K+ Expected Campus Visitors",
+    desc: "Students, gamers, engineers, performers, and festival guests from 40+ institutions across the Northeast.",
+    bars: [72, 92, 100],
+  },
+  {
+    key: "d1",
+    label: "Day 1 · 12K+",
+    count: "12,000+",
+    tag: "Opening Day & Golden Night",
+    desc: "Check-in rush, Hackathon & Chess kickoffs, Robotics arenas, and the Golden Night campus opener.",
+    bars: [100, 42, 48],
+  },
+  {
+    key: "d2",
+    label: "Day 2 · 16K+",
+    count: "16,000+",
+    tag: "Arena Finals, Car Show & DJ Night",
+    desc: "Esports & field finals, auto showcase crowds, Dance & Cosplay auditorium energy, and late-evening DJ set.",
+    bars: [48, 100, 62],
+  },
+  {
+    key: "d3",
+    label: "Day 3 · 17K+",
+    count: "17,000+",
+    tag: "Main Artist Finale Night",
+    desc: "Strength finals, Prize Distribution ceremony, and peak amphitheatre crowd for the headliner concert.",
+    bars: [54, 66, 100],
+  },
+];
+
+function FestivalScaleSight() {
+  const [prizeTab, setPrizeTab] = useState("overall");
+  const [visitorTab, setVisitorTab] = useState("total");
+  const lite = detectLowEnd();
+
+  const activePrize = PRIZE_SIGHTS.find((p) => p.key === prizeTab) || PRIZE_SIGHTS[0];
+  const activeWave = VISITOR_WAVES.find((w) => w.key === visitorTab) || VISITOR_WAVES[0];
+
+  const trackSpot = (e) => {
+    if (lite) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--sx", `${e.clientX - r.left}px`);
+    e.currentTarget.style.setProperty("--sy", `${e.clientY - r.top}px`);
+  };
+
+  return (
+    <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+      {/* Interactive Sight 1: Overall Prize Pool ₹3 Lakhs */}
+      <div
+        onPointerMove={trackSpot}
+        className="ez-glass group relative overflow-hidden rounded-3xl p-4 sm:p-6 transition-all duration-300 hover:border-[#FF8E42]/50"
+      >
+        {!lite && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+            style={{ background: "radial-gradient(280px circle at var(--sx,50%) var(--sy,30%), rgba(255,107,43,0.14), transparent 70%)" }}
+          />
+        )}
+        <div className="relative flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FF8E42]/40 bg-[#FF6B2B]/15 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#FF8E42]">
+              <Trophy size={12} /> Overall Prize Pool
+            </span>
+            <div className="mt-2 flex flex-wrap items-baseline gap-2.5">
+              <span className="bg-gradient-to-r from-white via-[#FDE68A] to-[#FF8E42] bg-clip-text text-3xl font-extrabold tracking-tight text-transparent sm:text-4xl">
+                <CountUp value="₹3,00,000" />
+              </span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#C4A3FF]">
+                (₹3 Lakhs+)
+              </span>
+            </div>
+          </div>
+          <a
+            href="#events"
+            className="ez-btn ez-btn-cta inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs"
+          >
+            Compete <ArrowUpRight size={13} />
+          </a>
+        </div>
+
+        {/* Interactive Focus Pills */}
+        <div className="relative mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Prize pool breakdown">
+          {PRIZE_SIGHTS.map((item) => {
+            const on = item.key === prizeTab;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setPrizeTab(item.key)}
+                className={`ez-btn rounded-full border px-3 py-1.5 text-[11px] font-semibold ${
+                  on
+                    ? "border-[#FF6B2B]/80 bg-[#FF6B2B]/20 text-white"
+                    : "border-white/15 bg-white/[0.03] text-zinc-300 hover:border-[#C4A3FF]/50 hover:text-white"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Interactive Readout + Gauge */}
+        <div key={activePrize.key} className="reveal relative mt-4 rounded-2xl border border-white/10 bg-[#070B19]/75 p-4">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#FF8E42]">{activePrize.headline}</span>
+            <span className="font-mono text-[10px] text-zinc-400">2027 EDITION</span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-zinc-300 sm:text-sm">{activePrize.sub}</p>
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#6D3DF2] via-[#C4A3FF] to-[#FF6B2B] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{ width: `${activePrize.pct}%` }}
+            />
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {activePrize.highlights.map((h) => (
+              <span key={h} className="rounded-full border border-[#C4A3FF]/25 bg-[#6D3DF2]/15 px-2.5 py-0.5 text-[10px] font-medium text-[#E9D5FF]">
+                {h}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Interactive Sight 2: 45K+ Campus Visitors */}
+      <div
+        onPointerMove={trackSpot}
+        className="ez-glass group relative overflow-hidden rounded-3xl p-4 sm:p-6 transition-all duration-300 hover:border-[#C4A3FF]/60"
+      >
+        {!lite && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+            style={{ background: "radial-gradient(280px circle at var(--sx,50%) var(--sy,30%), rgba(109,61,242,0.18), transparent 70%)" }}
+          />
+        )}
+        <div className="relative flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#C4A3FF]/35 bg-[#6D3DF2]/20 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#C4A3FF]">
+              <Users size={12} /> Campus Footfall
+            </span>
+            <div className="mt-2 flex flex-wrap items-baseline gap-2.5">
+              <span className="bg-gradient-to-r from-white via-[#D8B4FE] to-[#9BB4FF] bg-clip-text text-3xl font-extrabold tracking-tight text-transparent sm:text-4xl">
+                <CountUp value="45,000+" />
+              </span>
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#FF8E42]">
+                (45K+ Visitors)
+              </span>
+            </div>
+          </div>
+          <a
+            href="#schedule"
+            className="ez-btn ez-btn-violet inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold"
+          >
+            3-Day Pulse <ArrowUpRight size={13} />
+          </a>
+        </div>
+
+        {/* Interactive Day Wave Tabs */}
+        <div className="relative mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Visitor turnout by day">
+          {VISITOR_WAVES.map((w) => {
+            const on = w.key === visitorTab;
+            return (
+              <button
+                key={w.key}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setVisitorTab(w.key)}
+                className={`ez-btn rounded-full border px-3 py-1.5 text-[11px] font-semibold ${
+                  on
+                    ? "border-[#C4A3FF]/80 bg-[#6D3DF2]/30 text-white"
+                    : "border-white/15 bg-white/[0.03] text-zinc-300 hover:border-[#C4A3FF]/50 hover:text-white"
+                }`}
+              >
+                {w.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Interactive Crowd Pulse Meter */}
+        <div key={activeWave.key} className="reveal relative mt-4 rounded-2xl border border-white/10 bg-[#070B19]/75 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-[#C4A3FF]">{activeWave.count} · {activeWave.tag}</span>
+            <span className="font-mono text-[10px] text-zinc-400">40+ COLLEGES</span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-zinc-300 sm:text-sm">{activeWave.desc}</p>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {["Day 1", "Day 2", "Day 3"].map((dayLbl, i) => (
+              <div key={dayLbl} className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                  <span>{dayLbl}</span>
+                  <span className="font-mono text-zinc-300">{["12K+", "16K+", "17K+"][i]}</span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#9BB4FF] via-[#6D3DF2] to-[#FF6B2B] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{ width: `${activeWave.bars[i]}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function FestInsightsPanel({ liveMap, activeCat, freeOnly, onSelectCat, onToggleFree }) {
   const [estEventId, setEstEventId] = useState(1);
   const selectedEv = EVENTS.find((e) => e.id === estEventId) || EVENTS[0];
@@ -1133,7 +1393,7 @@ function FestInsightsPanel({ liveMap, activeCat, freeOnly, onSelectCat, onToggle
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C4A3FF]">Fest Insights · Tap To Filter</p>
-            <h3 className="mt-0.5 text-lg font-semibold text-white">24 Events Across 5 Arenas</h3>
+            <h3 className="mt-0.5 text-lg font-semibold text-white">26 Events Across 5 Arenas</h3>
           </div>
           <button
             type="button"
@@ -1263,7 +1523,7 @@ function FestInsightsPanel({ liveMap, activeCat, freeOnly, onSelectCat, onToggle
 }
 
 const HUB_CARDS = [
-  { id: "events", label: "ARENAS & EVENTS", sub: "24 fest competitions", c1: "#9333EA", c2: "#E9A8D6", icon: Trophy, badge: "SIDE A · 01", href: "#events" },
+  { id: "events", label: "ARENAS & EVENTS", sub: "26 fest competitions", c1: "#9333EA", c2: "#E9A8D6", icon: Trophy, badge: "SIDE A · 01", href: "#events" },
   { id: "schedule", label: "3-DAY SCHEDULE", sub: "Stage & field timings", c1: "#2563EB", c2: "#8FD3FF", icon: Sunrise, badge: "SIDE A · 02", href: "#schedule" },
   { id: "about", label: "OUR STORY '11–'27", sub: "RIST to USTM batch", c1: "#D946EF", c2: "#C4A3FF", icon: Sparkles, badge: "SIDE B · 03", href: "#about" },
   { id: "contact", label: "COORDINATORS", sub: "Talk to student heads", c1: "#EC4899", c2: "#9BB4FF", icon: MessageCircle, badge: "SIDE B · 04", href: "#contact" },
@@ -1300,13 +1560,13 @@ function CassetteHubModal({ onClose, onOpenCat }) {
           <a
             href="#events"
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#9BB4FF]/55 bg-gradient-to-r from-[#B9C6FF] via-[#B4A4FF] to-[#E9A8D6] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#0B0B1A] shadow-[0_0_24px_-6px_rgba(196,163,255,0.7)] transition hover:scale-105"
+            className="ez-btn ez-btn-cta inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold uppercase tracking-wider"
           >
             Register <ArrowUpRight size={13} />
           </a>
         </div>
 
-        <p className="text-center text-lg text-[#D8B4FE]/90 sm:text-xl" style={{ fontFamily: "'Caveat', cursive" }}>
+        <p className="text-center text-xs uppercase tracking-[0.2em] text-[#C4A3FF]/90 sm:text-sm" style={{ fontFamily: "var(--ez-font-mono)" }}>
           pick a mixtape to jump right in — or spin an arena below
         </p>
 
@@ -1333,7 +1593,7 @@ function CassetteHubModal({ onClose, onOpenCat }) {
         <div className="rounded-3xl border border-white/10 bg-white/[0.025] p-5">
           <div className="mb-4 flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-[0.22em] text-zinc-400" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-              ARENA TAPES · 24 OPEN EVENTS
+              ARENA TAPES · 26 OPEN EVENTS
             </span>
             <PhoenixCrystal size={34} />
           </div>
@@ -1398,7 +1658,7 @@ const HERITAGE_MILESTONES = [
     tag: "A Brand New Horizon",
     title: "The Torch Passes to USTM '27",
     summary: "For the first time in history, USTM's founding B.Tech batch takes the reins—carrying every ounce of heritage forward.",
-    stat: "24 Open Events",
+    stat: "26 Open Events",
     accent: "#8FD3FF",
   },
 ];
@@ -1533,22 +1793,22 @@ function HeritageTimelineSection({ sectionClass }) {
               <FestCrest subtitle="HERITAGE CHAPTER · 2011 → 2027" />
             </div>
             <h2 className="text-4xl leading-[1.12] tracking-tight sm:text-6xl">
-              <span className="block font-light text-zinc-300">The baton passes to</span>
-              <span className={`block pb-1 italic font-semibold ${silver}`} style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", fontSize: "1.12em" }}>
+              <span className="block font-light text-zinc-200">The baton passes to</span>
+              <span className={`block pb-1 font-extrabold ${silver}`} style={{ fontFamily: "var(--ez-font-sans)" }}>
                 USTM&apos;s first engineering batch.
               </span>
             </h2>
           </Reveal>
           <Reveal delay={0.1}>
-            <div className="mt-7 max-w-xl space-y-4 text-base font-light leading-relaxed text-zinc-300 sm:text-lg">
-              <p>Esplendidez began in 2011 and, through 2026, was organised by the Engineering Department of RIST. Fifteen editions turned it into a proving ground where students test themselves on real problems in code, hardware, sport and performance.</p>
-              <p>In 2027, the fest enters a new chapter at the University of Science &amp; Technology Meghalaya — led completely by USTM&apos;s first engineering batch, carrying the legacy forward while building everything fresh with their own hands.</p>
+            <div className="mt-6 max-w-xl space-y-4 font-light leading-relaxed text-zinc-200">
+              <p className="ez-body">Esplendidez began in 2011 and, through 2026, was organised by the Engineering Department of RIST. Fifteen editions turned it into a proving ground where students test themselves on real problems in code, hardware, sport and performance.</p>
+              <p className="text-base sm:text-lg text-zinc-300">In 2027, the fest enters a new chapter at the University of Science &amp; Technology Meghalaya — led completely by USTM&apos;s first engineering batch, carrying the legacy forward while building everything fresh with their own hands.</p>
             </div>
-            <div className="mt-6 max-w-xl rounded-2xl border border-[#C4A3FF]/25 bg-white/[0.035] p-5 backdrop-blur-xl">
-              <p className="text-base italic leading-relaxed text-zinc-200" style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}>
+            <div className="ez-glass mt-6 max-w-xl rounded-2xl p-6">
+              <p className="text-base font-medium leading-relaxed text-zinc-100" style={{ fontFamily: "var(--ez-font-sans)" }}>
                 &quot;Every fixture sheet, extension cord, poster, and registration flow here came out of late-night batch meetings and stubborn pride in putting on something real.&quot;
               </p>
-              <p className="mt-2 text-lg text-[#C4A3FF]" style={{ fontFamily: "'Caveat', cursive" }}>
+              <p className="mt-3 text-xs uppercase tracking-[0.18em] text-[#FF8E42]" style={{ fontFamily: "var(--ez-font-mono)" }}>
                 — Batch of &apos;27, Dept. of Engineering &amp; Technology, USTM
               </p>
             </div>
@@ -1792,11 +2052,11 @@ export default function App() {
       .ft-link{position:relative}
       .ft-link::before{content:"";width:0;height:1px;background:linear-gradient(90deg,#9BB4FF,#F2A6D0);transition:width .3s ease}
       .ft-link:hover::before{width:14px}
-      ::selection{background:#C4A3FF55;color:#fff}
-      html{scrollbar-width:thin;scrollbar-color:#6a5fb5 #07080A}
-      ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-track{background:#07080A}
-      ::-webkit-scrollbar-thumb{background:linear-gradient(#9BB4FF,#C4A3FF,#F2A6D0);border-radius:9999px;border:2px solid #07080A}
-      .ez-static{background:linear-gradient(100deg,#fff,#9BB4FF 35%,#C4A3FF 65%,#F2A6D0);-webkit-background-clip:text;background-clip:text;color:transparent}
+      ::selection{background:#6D3DF266;color:#fff}
+      html{scrollbar-width:thin;scrollbar-color:#6D3DF2 #0B1024}
+      ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-track{background:#0B1024}
+      ::-webkit-scrollbar-thumb{background:linear-gradient(#6D3DF2,#C4A3FF,#FF6B2B);border-radius:9999px;border:2px solid #0B1024}
+      .ez-static{background:linear-gradient(100deg,#fff,#C4A3FF 45%,#FF8E42);-webkit-background-clip:text;background-clip:text;color:transparent}
       .beam,.ft-spark,.float,.marq{will-change:transform}
       .cv{content-visibility:auto;contain-intrinsic-size:auto 900px}
       [data-off="1"] *{animation-play-state:paused!important}
@@ -1817,24 +2077,25 @@ export default function App() {
     return () => { style.remove(); };
   }, []);
 
-  const section = "mx-auto w-full max-w-6xl overflow-x-clip px-6 py-24";
+  const section = "mx-auto w-full max-w-6xl overflow-x-clip px-4 py-12 sm:px-6 sm:py-16";
 
   return (
     <>
       <Preloader onComplete={() => setPreloaded(true)} />
+      <SkyStage />
       <div
         ref={rootParallaxRef}
-        className="relative min-h-screen text-zinc-300 antialiased"
+        className="relative z-10 min-h-screen overflow-x-clip text-[#F5F7FF] antialiased"
         style={{
-          fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
-          background: "radial-gradient(900px 500px at 15% -5%, rgba(143,156,255,0.09), transparent 60%), radial-gradient(800px 500px at 100% 30%, rgba(242,166,208,0.05), transparent 60%), linear-gradient(#07080A, #0D0F14 60%, #07080A)",
+          fontFamily: "var(--ez-font-sans)",
+          background: "transparent",
         }}
       >
-        <div ref={progRef} className="fixed left-0 top-0 z-[80] h-[3px] w-full origin-left bg-gradient-to-r from-[#9BB4FF] via-[#C4A3FF] to-[#F2A6D0]" style={{ transform: "scaleX(0)" }} aria-hidden="true" />
+        <div ref={progRef} className="fixed left-0 top-0 z-[80] h-[3px] w-full origin-left bg-gradient-to-r from-[#6D3DF2] via-[#C4A3FF] to-[#FF6B2B]" style={{ transform: "scaleX(0)" }} aria-hidden="true" />
 
         {/* Navbar */}
         <header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-4 sm:pt-4">
-          <nav className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-full border border-white/[0.14] bg-[#090B12]/70 py-2 pl-3 pr-2 shadow-[0_14px_40px_-14px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl sm:px-5 sm:py-2.5 md:grid-cols-[1fr_auto_1fr]" aria-label="Main">
+          <nav className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-full border border-[#C4A3FF]/25 bg-[#0B1024]/82 py-2 pl-3 pr-2 shadow-[0_14px_40px_-14px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl sm:px-5 sm:py-2.5 md:grid-cols-[1fr_auto_1fr]" aria-label="Main">
             <a href="#home" className="flex min-w-0 items-center gap-2.5 sm:gap-3">
               <Logo className="h-9" />
               <span className="flex min-w-0 flex-col leading-none">
@@ -1856,17 +2117,17 @@ export default function App() {
                 type="button"
                 onClick={() => setHubOpen(true)}
                 aria-label="Open quick arena console"
-                className="inline-flex items-center gap-1 rounded-full border border-[#C4A3FF]/40 bg-[#C4A3FF]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#E9D5FF] backdrop-blur-md transition duration-300 hover:border-[#C4A3FF] hover:bg-[#C4A3FF]/20 sm:gap-1.5 sm:px-3.5 sm:py-2 sm:text-xs"
+                className="ez-btn ez-btn-violet inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold text-[#E9D5FF] sm:px-4 sm:py-2 sm:text-xs"
               >
                 <Sparkles size={12} /> <span>Arenas</span>
               </button>
               <a {...regProps} className={`${btnGold} !px-5 !py-2 max-sm:hidden`}>Register <ArrowUpRight size={14} /></a>
-              <button className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/10 md:hidden" onClick={() => setMenu(!menu)} aria-label="Toggle menu" aria-expanded={menu}>
+              <button className="ez-btn ez-btn-violet grid h-11 w-11 shrink-0 place-items-center rounded-full md:hidden" onClick={() => setMenu(!menu)} aria-label="Toggle menu" aria-expanded={menu}>
                 {menu ? <X size={18} /> : <Menu size={18} />}
               </button>
             </div>
           </nav>
-          <div className={`mx-auto max-w-6xl overflow-hidden rounded-3xl border border-white/10 bg-[#07080A]/95 backdrop-blur-xl transition-all duration-300 md:hidden ${menu ? "mt-2 max-h-96 opacity-100" : "max-h-0 border-transparent opacity-0"}`}>
+          <div className={`mx-auto max-w-6xl overflow-hidden rounded-3xl border border-[#C4A3FF]/25 bg-[#0B1024]/95 backdrop-blur-xl transition-all duration-300 md:hidden ${menu ? "mt-2 max-h-96 opacity-100" : "max-h-0 border-transparent opacity-0"}`}>
             <ul className="p-3">
               {NAV.map((n) => <li key={n}><a href={`#${n.toLowerCase()}`} onClick={() => setMenu(false)} className="block rounded-xl px-4 py-3 text-white hover:bg-white/5">{n}</a></li>)}
             </ul>
@@ -1893,13 +2154,14 @@ export default function App() {
             <div className="grid grid-cols-2 gap-y-6 md:grid-cols-4">
               {STATS.map(({ icon: Icon, value, label }) => (
                 <div key={label} className="flex flex-col items-center gap-1 text-center">
-                  <Icon size={16} className="text-[#A9B6FF]" />
+                  <Icon size={16} className="text-[#FF8E42]" />
                   <span className={`text-2xl font-semibold ${silver}`}><CountUp value={value} /></span>
                   <span className="text-sm text-zinc-400">{label}</span>
                 </div>
               ))}
             </div>
-            <div className="mt-5">
+            <FestivalScaleSight />
+            <div className="mt-6">
               <CrescentArchDivider />
             </div>
           </div>
@@ -1968,7 +2230,7 @@ export default function App() {
           </div>
 
           {/* Direct Event Lineup & 1-Click Registration Strip (Mobile-Safe) */}
-          <div className="mt-14 w-full min-w-0 overflow-hidden rounded-3xl border border-white/[0.12] bg-[#0A0C12]/80 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-xl sm:p-7">
+          <div className="ez-glass mt-12 w-full min-w-0 overflow-hidden rounded-3xl p-4 sm:p-8">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="min-w-0">
                 <h3 className="text-xl font-semibold text-white">Direct Registration Directory</h3>
@@ -2089,13 +2351,13 @@ export default function App() {
             <CelestialDial className="mt-2 shrink-0" />
           </div>
           <p className="mt-3 text-sm text-zinc-400">Timings are tentative and finalized directly with registered squads.</p>
-          <div className="mt-8 grid grid-cols-3 gap-3" role="tablist">
+          <div className="mt-8 grid grid-cols-3 gap-2 sm:gap-4" role="tablist">
             {SCHEDULE.map((d, i) => (
               <button key={d.day} role="tab" aria-selected={day === i} onClick={() => setDay(i)}
-                className={`rounded-2xl border p-4 text-left transition-all duration-300 hover:-translate-y-0.5 ${day === i ? "border-[#A9B6FF]/60 bg-gradient-to-br from-[#9BB4FF]/15 to-[#F2A6D0]/10" : "border-white/10 hover:border-zinc-500/50"}`}>
-                <span className={`block text-xl font-semibold ${day === i ? silver : "text-zinc-300"}`}>{d.day}</span>
-                <span className="mt-1 block text-xs text-zinc-400">{d.theme}</span>
-                <span className="mt-2 hidden text-xs text-zinc-500 sm:block">{d.items.length} sessions</span>
+                className={`ez-btn rounded-2xl border p-3 sm:p-4 text-left ${day === i ? "border-[#FF6B2B]/70 bg-gradient-to-br from-[#6D3DF2]/25 via-[#0B1024]/90 to-[#FF6B2B]/15 shadow-[0_12px_28px_-14px_rgba(255,107,43,0.65)]" : "border-white/15 bg-[#0B1024]/70 hover:border-[#C4A3FF]/50"}`}>
+                <span className={`block text-base font-bold sm:text-xl ${day === i ? silver : "text-zinc-200"}`}>{d.day}</span>
+                <span className="mt-1 block text-[11px] text-zinc-300 sm:text-xs">{d.theme}</span>
+                <span className="mt-2 hidden text-xs text-zinc-400 sm:block">{d.items.length} sessions</span>
               </button>
             ))}
           </div>
@@ -2137,8 +2399,8 @@ export default function App() {
             <StarCompass className="mt-2 shrink-0" />
           </div>
 
-          <div id="venue" className="mt-8 rounded-3xl bg-gradient-to-br from-[#9BB4FF]/35 via-white/10 to-[#F2A6D0]/35 p-px">
-            <div className="grid gap-5 overflow-hidden rounded-[calc(1.5rem-1px)] bg-[#0A0C12]/95 p-5 sm:p-7 lg:grid-cols-[1fr_1.45fr] lg:items-center">
+          <div id="venue" className="mt-8 rounded-3xl bg-gradient-to-br from-[#6D3DF2]/45 via-[#C4A3FF]/20 to-[#FF6B2B]/40 p-px">
+            <div className="grid gap-6 overflow-hidden rounded-[calc(1.5rem-1px)] bg-[#0B1024]/92 p-4 sm:p-8 lg:grid-cols-[1fr_1.45fr] lg:items-center">
               <div className="space-y-4">
                 <span className="inline-flex items-center gap-2 rounded-full border border-[#9BB4FF]/30 bg-[#9BB4FF]/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9BB4FF]">
                   <MapPin size={13} /> Event Venue

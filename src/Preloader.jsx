@@ -263,8 +263,8 @@ export default function Preloader({ onComplete }) {
         </div>
 
         <p
-          className="mb-8 text-center text-lg italic text-[#E9D5FF]/90 sm:text-2xl"
-          style={{ fontFamily: "'Cormorant Garamond', Georgia, serif" }}
+          className="mb-8 text-center font-medium tracking-wide text-lg text-[#E9D5FF]/90 sm:text-2xl"
+          style={{ fontFamily: "var(--ez-font-sans)" }}
         >
           Where Excellence Meets Absolute Insanity
         </p>
@@ -344,8 +344,8 @@ export default function Preloader({ onComplete }) {
 
         <div className="mt-5 transition-opacity duration-500" style={{ opacity: canSkip && !isReady ? 0.9 : 0 }}>
           <span
-            className="rounded-full border border-white/15 bg-white/[0.05] px-4 py-1 text-base text-zinc-200"
-            style={{ fontFamily: "'Caveat', cursive" }}
+            className="rounded-full border border-[#6D3DF2]/40 bg-[#0B1024]/80 px-4 py-1.5 text-xs uppercase tracking-[0.18em] text-[#E2E8F0]"
+            style={{ fontFamily: "var(--ez-font-mono)" }}
           >
             tap anywhere to raise the curtain →
           </span>

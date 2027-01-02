@@ -112,7 +112,7 @@ export default function FooterStage() {
   return (
     <div ref={root} className="relative mt-16 w-full pb-4 pt-24" aria-label="ESPLENDIDEZ">
       <div className="absolute inset-x-0 top-0 flex flex-col items-center gap-1 text-center" aria-hidden="true">
-        <p className="text-lg text-[#C4A3FF]/80 sm:text-xl" style={{ fontFamily: "'Caveat', cursive" }}>
+        <p className="px-4 text-xs uppercase tracking-[0.2em] text-[#C4A3FF]/85 sm:text-sm" style={{ fontFamily: "var(--ez-font-mono)" }}>
           <span className="fs-ht">swipe or tap the letters to light the stage</span>
           <span className="fs-hp">hover or click any letter to fire a neon wave</span>
           {pulseCount > 0 ? ` · ${pulseCount} spark${pulseCount > 1 ? "s" : ""}` : ""}
