@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import PDF from 'pdfkit';
@@ -8,7 +8,9 @@ import { registrationRepository } from '../repositories/registrationRepository.j
 import { serializeRegistrationView } from './registrationService.js';
 import { AppError } from '../utils/errors.js';
 
-const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const ticketServiceFilePath = fileURLToPath(import.meta.url);
+const ticketTemplateMtimeMs = existsSync(ticketServiceFilePath) ? statSync(ticketServiceFilePath).mtimeMs : 0;
+const serverRoot = path.resolve(path.dirname(ticketServiceFilePath), '../..');
 const bundledLogoPath = path.join(serverRoot, 'ez-logo.png');
 const publicLogoPath = path.resolve(serverRoot, '../public/ez-logo.png');
 export const resolvedLogoPath = existsSync(bundledLogoPath) ? bundledLogoPath : publicLogoPath;
@@ -257,8 +259,11 @@ export function createTicketService({ pool, config }) {
     }
 
     if (!skipDiskCache && existsSync(targetPath)) {
-      const existingBuffer = await fs.readFile(targetPath);
-      return { buffer: existingBuffer, fileName, filePath: targetPath, registration: serialized };
+      const fileStat = await fs.stat(targetPath).catch(() => null);
+      if (fileStat && fileStat.mtimeMs >= ticketTemplateMtimeMs) {
+        const existingBuffer = await fs.readFile(targetPath);
+        return { buffer: existingBuffer, fileName, filePath: targetPath, registration: serialized };
+      }
     }
 
     const buffer = await buildHallTicketPdfBuffer(serialized, config);
