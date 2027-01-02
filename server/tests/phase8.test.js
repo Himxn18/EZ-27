@@ -204,7 +204,7 @@ function createPhase8MockPool() {
       const byReg = state.registrations.find((r) => r.registration_number === t || r.id === t);
       return { rows: byReg ? [byReg] : [], rowCount: byReg ? 1 : 0 };
     }
-    if (s.startsWith('SELECT id, registration_number, is_test, registration_status FROM registrations')) {
+    if (s.startsWith('SELECT id, registration_number, is_test, registration_status')) {
       const r = state.registrations.find((x) => x.id === params[0]);
       return { rows: r ? [r] : [], rowCount: r ? 1 : 0 };
     }

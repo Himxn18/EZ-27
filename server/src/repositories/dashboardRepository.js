@@ -381,13 +381,16 @@ export const dashboardRepository = {
     return res.rows[0] || null;
   },
 
-  async deleteRegistrationCascade(client, regUuid) {
-    const existing = await client.query(
-      'SELECT id, registration_number, team_id, hall_ticket_path FROM registrations WHERE id = $1 FOR UPDATE',
-      [regUuid],
-    );
-    if (existing.rowCount === 0) return null;
-    const target = existing.rows[0];
+  async deleteRegistrationCascade(client, regUuid, preloadedTarget = null) {
+    let target = preloadedTarget;
+    if (!target || !('team_id' in target)) {
+      const existing = await client.query(
+        'SELECT id, registration_number, team_id, hall_ticket_path FROM registrations WHERE id = $1 FOR UPDATE',
+        [regUuid],
+      );
+      if (existing.rowCount === 0) return null;
+      target = existing.rows[0];
+    }
 
     await client.query('DELETE FROM audit_logs WHERE registration_id = $1', [regUuid]);
     await client.query('DELETE FROM payments WHERE registration_id = $1', [regUuid]);
@@ -408,12 +411,35 @@ export const dashboardRepository = {
 
   async findCleanupTargets(client) {
     const res = await client.query(`
-      SELECT id, registration_number
+      SELECT id, registration_number, team_id, hall_ticket_path
       FROM registrations
       WHERE is_test = TRUE
          OR registration_status IN ('CANCELLED', 'REJECTED')
          OR (registration_status = 'PENDING_PAYMENT' AND payment_status = 'REJECTED');
     `);
     return res.rows;
+  },
+
+  async deleteRegistrationsBulk(client, targets) {
+    if (!targets.length) return [];
+    const regIds = targets.map((t) => t.id);
+    const teamIds = Array.from(new Set(targets.map((t) => t.team_id).filter(Boolean)));
+
+    await client.query('DELETE FROM audit_logs WHERE registration_id = ANY($1::uuid[])', [regIds]);
+    await client.query('DELETE FROM payments WHERE registration_id = ANY($1::uuid[])', [regIds]);
+    await client.query('DELETE FROM registrations WHERE id = ANY($1::uuid[])', [regIds]);
+
+    if (teamIds.length > 0) {
+      await client.query(
+        `
+        DELETE FROM teams t
+        WHERE t.id = ANY($1::uuid[])
+          AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.team_id = t.id);
+        `,
+        [teamIds],
+      );
+    }
+
+    return targets;
   },
 };

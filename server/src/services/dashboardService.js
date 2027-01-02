@@ -421,7 +421,7 @@ export function createDashboardService({ pool, cacheService = null }) {
 
     const deleted = await withTransaction(pool, async (client) => {
       const checkRes = await client.query(
-        'SELECT id, registration_number, is_test, registration_status FROM registrations WHERE id = $1 FOR UPDATE',
+        'SELECT id, registration_number, is_test, registration_status, team_id, hall_ticket_path FROM registrations WHERE id = $1 FOR UPDATE',
         [auth.id],
       );
       if (checkRes.rowCount === 0) throw new AppError(404, 'Registration not found.');
@@ -431,7 +431,7 @@ export function createDashboardService({ pool, cacheService = null }) {
         throw new AppError(403, 'Only TEST registrations can be deleted via this action.');
       }
 
-      const removed = await dashboardRepository.deleteRegistrationCascade(client, regRow.id);
+      const removed = await dashboardRepository.deleteRegistrationCascade(client, regRow.id, regRow);
       await registrationRepository.insertAuditLog(client, {
         adminId: admin.id,
         action: 'ADMIN_DELETED_REGISTRATION',
@@ -448,7 +448,7 @@ export function createDashboardService({ pool, cacheService = null }) {
     });
 
     if (deleted?.hall_ticket_path) {
-      await fs.rm(deleted.hall_ticket_path, { force: true }).catch(() => {});
+      void fs.rm(deleted.hall_ticket_path, { force: true }).catch(() => {});
     }
     if (cacheService) {
       await Promise.all([
@@ -462,11 +462,12 @@ export function createDashboardService({ pool, cacheService = null }) {
   async function cleanupUnneededRegistrations({ admin, ipAddress = null } = {}) {
     const removedList = await withTransaction(pool, async (client) => {
       const targets = await dashboardRepository.findCleanupTargets(client);
-      const removed = [];
-      for (const t of targets) {
-        const deleted = await dashboardRepository.deleteRegistrationCascade(client, t.id);
-        if (deleted) removed.push(deleted);
-      }
+      if (targets.length === 0) return [];
+
+      const removed =
+        targets.length > 1
+          ? await dashboardRepository.deleteRegistrationsBulk(client, targets)
+          : [await dashboardRepository.deleteRegistrationCascade(client, targets[0].id, targets[0])].filter(Boolean);
 
       await registrationRepository.insertAuditLog(client, {
         adminId: admin.id,
@@ -481,12 +482,12 @@ export function createDashboardService({ pool, cacheService = null }) {
 
     for (const item of removedList) {
       if (item.hall_ticket_path) {
-        await fs.rm(item.hall_ticket_path, { force: true }).catch(() => {});
+        void fs.rm(item.hall_ticket_path, { force: true }).catch(() => {});
       }
     }
     if (cacheService && removedList.length > 0) {
       await Promise.all([
-        cacheService.delPrefix('reg:view:'),
+        cacheService.del(...removedList.map((item) => `reg:view:${item.id}`)),
         cacheService.del('admin:dashboard:summary'),
       ]);
     }

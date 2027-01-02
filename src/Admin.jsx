@@ -77,6 +77,7 @@ export function Admin() {
 
   const seenReviewIdsRef = useRef(null);
   const totalRegsRef = useRef(null);
+  const pendingDeletesRef = useRef(new Set());
 
   const beepAlert = () => {
     try {
@@ -153,7 +154,16 @@ export function Admin() {
 
       setAdmin(meData);
       setDashboard(dashData);
-      setRegPage(regsData);
+      setRegPage(
+        pendingDeletesRef.current.size > 0
+          ? {
+              ...regsData,
+              items: regsData.items.filter(
+                (x) => !pendingDeletesRef.current.has(x.registration_number || x.id),
+              ),
+            }
+          : regsData,
+      );
       setEvents(eventsData);
       setAuditLogs(logsData);
 
@@ -416,6 +426,29 @@ export function Admin() {
       }
     });
 
+  const refreshLight = async (t = token, activeFilters = filters) => {
+    if (!t) return;
+    const [dashData, regsData] = await Promise.all([
+      api("admin/dashboard", { token: t }),
+      api(`admin/registrations${buildQuery(activeFilters)}`, { token: t }),
+    ]);
+    seenReviewIdsRef.current = new Set(
+      (dashData.pending_verifications || []).map((x) => `${x.id}:${x.utr || ""}`),
+    );
+    totalRegsRef.current = dashData.stats?.total_registrations ?? 0;
+    setDashboard(dashData);
+    setRegPage(
+      pendingDeletesRef.current.size > 0
+        ? {
+            ...regsData,
+            items: regsData.items.filter(
+              (x) => !pendingDeletesRef.current.has(x.registration_number || x.id),
+            ),
+          }
+        : regsData,
+    );
+  };
+
   const deleteRow = (r) => {
     const regNo = r.registration_number || r.id;
     const isPaid = r.registration_status === "CONFIRMED";
@@ -423,24 +456,102 @@ export function Admin() {
       ? `Delete CONFIRMED registration ${regNo} (${r.name}, ₹${r.amount})? This permanently removes payment & receipt records.`
       : `Delete registration ${regNo} (${r.name}, ${r.event})?`;
     if (!window.confirm(msg)) return;
-    act(async () => {
-      await api(`admin/registrations/${encodeURIComponent(regNo)}`, { method: "DELETE", token });
-      if (detail?.registration_number === regNo) setDetail(null);
-      await loadAll();
-      setNotice(`Deleted registration ${regNo}.`);
+
+    const prevRegPage = regPage;
+    const prevDashboard = dashboard;
+    const prevDetail = detail;
+
+    // Instant optimistic UI removal (0ms perceived delay)
+    setErr("");
+    setNotice(`Deleted registration ${regNo}.`);
+    if (detail?.registration_number === regNo || detail?.id === r.id) {
+      setDetail(null);
+    }
+    setRegPage((prev) => ({
+      ...prev,
+      items: prev.items.filter((x) => (x.registration_number || x.id) !== regNo),
+      total: Math.max(0, (prev.total || 0) - 1),
+    }));
+    if (totalRegsRef.current !== null) {
+      totalRegsRef.current = Math.max(0, totalRegsRef.current - 1);
+    }
+    setDashboard((prev) => {
+      if (!prev) return prev;
+      const pv = (prev.pending_verifications || []).filter(
+        (x) => (x.registration_number || x.id) !== regNo,
+      );
+      return {
+        ...prev,
+        pending_verifications: pv,
+        stats: prev.stats
+          ? {
+              ...prev.stats,
+              total_registrations: Math.max(0, (prev.stats.total_registrations || 0) - 1),
+              total_live_registrations: r.is_test
+                ? prev.stats.total_live_registrations
+                : Math.max(0, (prev.stats.total_live_registrations || 0) - 1),
+              test_registrations: r.is_test
+                ? Math.max(0, (prev.stats.test_registrations || 0) - 1)
+                : prev.stats.test_registrations,
+              pending_verification: pv.length,
+            }
+          : prev.stats,
+      };
     });
+
+    pendingDeletesRef.current.add(regNo);
+    api(`admin/registrations/${encodeURIComponent(regNo)}`, { method: "DELETE", token })
+      .then(() => {
+        pendingDeletesRef.current.delete(regNo);
+        return refreshLight();
+      })
+      .catch((x) => {
+        pendingDeletesRef.current.delete(regNo);
+        setRegPage(prevRegPage);
+        setDashboard(prevDashboard);
+        setDetail(prevDetail);
+        setNotice("");
+        setErr(x.message);
+      });
   };
 
   const cleanupRows = () => {
     if (!window.confirm("Delete test runs, rejected attempts, and cancelled registrations? Confirmed live registrations are kept.")) {
       return;
     }
-    act(async () => {
-      const res = await api("admin/cleanup", { token, body: {} });
-      setDetail(null);
-      await loadAll();
-      setNotice(`Removed ${res.deleted} test / cancelled registration(s).`);
+    const prevRegPage = regPage;
+    const prevDashboard = dashboard;
+    const prevDetail = detail;
+    const isTarget = (r) =>
+      Boolean(r.is_test) ||
+      r.registration_status === "CANCELLED" ||
+      r.registration_status === "REJECTED" ||
+      rowPayStatus(r) === "REJECTED";
+
+    setErr("");
+    setDetail(null);
+    setRegPage((prev) => {
+      const kept = prev.items.filter((r) => !isTarget(r));
+      return {
+        ...prev,
+        items: kept,
+        total: Math.max(0, (prev.total || 0) - (prev.items.length - kept.length)),
+      };
     });
+    setNotice("Cleaning up test & rejected registrations…");
+
+    api("admin/cleanup", { token, body: {} })
+      .then(async (res) => {
+        await refreshLight();
+        setNotice(`Removed ${res.deleted} test / cancelled registration(s).`);
+      })
+      .catch((x) => {
+        setRegPage(prevRegPage);
+        setDashboard(prevDashboard);
+        setDetail(prevDetail);
+        setNotice("");
+        setErr(x.message);
+      });
   };
 
   const saveEvent = (e) => {
@@ -527,7 +638,7 @@ export function Admin() {
   };
 
   return (
-    <main className="min-h-screen space-y-5 bg-[#07080A] p-4 sm:p-6 text-sm text-zinc-200" style={font}>
+    <main className="min-h-screen space-y-5 bg-[#0B1024] p-4 sm:p-6 text-sm text-zinc-200" style={font}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
